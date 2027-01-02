@@ -40,16 +40,17 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   is that of the same lamps in one spot). Single fires, pairs, electric lamps, carried lanterns and lamps bounded by a room are drawn as they are.
   The grouping depends on world position alone, so a merged lamp is the same one in every cell (no seams); lighting or removing a third fire in a
   cube moves its pool once. `lamps list` prints how many fires stand merged.
-- **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most
-  1024 lights) are written to three textures, one set per frame slot. The nearest come first (by how far the eye is outside a light's reach,
-  X/Z), kept while fewer than 1024 and while their cells still fit the index (16384 entries, `WorldLamps.CollectNear`), so a crowded grid
-  leaves out its farthest lights, not all of them (**Observed**: a player outpost of about 1,700 lamps, among them 115 Searchlights, drew no
-  lamp at all while the eye was over it, before):
-  - `uLightCells` (RG32F): each cell's first entry and count;
-  - `uLightIndex` (R32F): the light numbers, 1024 per row;
-  - `uLightData` (RGBA32F): a row of37 texels per light: position/radius; radiance/type (w: 1 spot, else 1 - fires); spot direction/outer cosine;
-    inner cosine/falloff/room edge count/emitter id; room min/max height; up to32 inward footprint planes (normal X/Z, offset, 0).
-    Edge count0 means an exterior lamp; unused room texels are ignored.
+- **Binning.** `WorldLamps` searches a 192 × 192 grid of 128-unit cells around the eye (24,576 units across). It keeps the nearest
+  lights first by X/Z distance outside their reach, up to 2048 lights and 65,536 cell entries. `LampGrid` clips each light's
+  rectangle once and reserves all its entries together. It uploads the smallest square enclosing the occupied cells, the used
+  index rows and one data row per light. Each frame slot has its own three textures.
+
+  - `uLightCells` (RG32F) stores each cell's first entry and count.
+  - `uLightIndex` (R32F) stores the light numbers, 1024 per row.
+  - `uLightData` (RGBA32F) stores 38 texels per light. Six hold position and radius, radiance and type (w = 1 for a spot,
+    otherwise 1 − fire count), direction and outer cosine, inner cosine and falloff with room edge count and emitter ID,
+    room heights and tile coordinates, source radius and room run. Up to 32 inward footprint planes follow. An exterior
+    lamp has zero edges.
 
   `uLightGrid` holds the grid's corner, its cell size and its cells per side. Its w is 0 when there is nothing to draw, and then the
   shaders skip the lamps entirely.

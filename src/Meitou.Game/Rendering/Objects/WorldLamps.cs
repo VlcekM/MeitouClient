@@ -10,7 +10,7 @@ namespace Meitou.Game.Rendering.Objects;
 
 /// <summary>
 /// The game's point and spot lights on the world (docs/render-lights.md): the lamps of every placed building (<see cref="WorldLights"/>, loaded on a
-/// worker), binned each frame into a grid of <see cref="Cells"/>² cells of <see cref="CellSize"/> around the eye (crowded fires as one,
+/// worker), binned each frame into a grid of up to <see cref="Cells"/>² cells of <see cref="CellSize"/> around the eye (crowded fires as one,
 /// <see cref="MergedFires"/>) and uploaded as three textures, which <c>kenshiLight</c> (<see cref="LampShaders"/>) and the probe trace read.
 /// Interior lamps are clipped to their building's mask; the probe trace also shadows their bounce contribution. Buildings placed during play add
 /// theirs with <see cref="SetRuntime"/>. Render thread only.
@@ -23,7 +23,7 @@ internal sealed class WorldLamps : IDisposable
     /// The grid's size in cells per side, the index texture's width and rows (lamp numbers, every cell's list back to back), and the most lamps one
     /// frame bins.
     /// </summary>
-    public const int Cells = 64, IndexWidth = 1024, IndexRows = 16, MaxLamps = 1024;
+    public const int Cells = 192, IndexWidth = 1024, IndexRows = 64, MaxLamps = 2048;
 
     /// <summary>
     /// A grid cell's side (world units).
@@ -31,7 +31,7 @@ internal sealed class WorldLamps : IDisposable
     public const float CellSize = 128;
 
     /// <summary>
-    /// Side of a coarse spatial bucket in <see cref="_buckets"/> (world units; one quarter of the light grid's side).
+    /// Side of a coarse spatial bucket in <see cref="_buckets"/> (world units).
     /// </summary>
     const float BucketSize = 2048;
 
@@ -121,14 +121,9 @@ internal sealed class WorldLamps : IDisposable
     readonly GpuSampler _nearest;
 
     /// <summary>
-    /// This frame's cells: each one's first entry in the index and its lamp count.
+    /// One reach rectangle per accepted lamp, packed to the occupied part of the grid before upload.
     /// </summary>
-    readonly float[] _cellValues = new float[Cells * Cells * 2];
-
-    /// <summary>
-    /// This frame's index: the lamp numbers of every cell's list back to back.
-    /// </summary>
-    readonly float[] _indexValues = new float[IndexWidth * IndexRows];
+    readonly LampGrid _bins = new();
 
     /// <summary>
     /// This frame's lamp rows (<see cref="DataWidth"/> texels each).
@@ -141,9 +136,9 @@ internal sealed class WorldLamps : IDisposable
     readonly List<(int Lamp, InteriorVolume? Room)> _near = [];
 
     /// <summary>
-    /// This frame's candidates before the caps (<see cref="CollectNear"/>): lamp, room, how far the eye is outside its reach, grid cells it covers.
+    /// This frame's candidates before the caps (<see cref="CollectNear"/>): lamp, room, how far the eye is outside its reach.
     /// </summary>
-    readonly List<(int Lamp, InteriorVolume? Room, float Distance, int CellCount)> _candidates = [];
+    readonly List<(int Lamp, InteriorVolume? Room, float Distance)> _candidates = [];
 
     /// <summary>
     /// This frame's crowded fires, drawn as one lamp each.
@@ -186,11 +181,6 @@ internal sealed class WorldLamps : IDisposable
     /// This frame's emitter ids by placement (1 on, one per interior lamp or standalone outdoor light fixture with a binned lamp).
     /// </summary>
     readonly Dictionary<string, uint> _emitters = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The lamps per cell while binning (the first pass counts them).
-    /// </summary>
-    readonly int[] _counts = new int[Cells * Cells];
 
     /// <summary>
     /// The frame-in-flight slot of this frame's textures.
@@ -748,14 +738,7 @@ internal sealed class WorldLamps : IDisposable
         }
 
         TrackLampChange(_near.Count, FillLampRows(objects));
-        if (!BinIntoCells(x0, z0))
-        {
-            _grid = default;
-            return;
-        }
-
         UploadGrid();
-        _grid = new Vector4(x0, z0, CellSize, Cells);
         InGrid = _near.Count;
     }
 
@@ -778,17 +761,17 @@ internal sealed class WorldLamps : IDisposable
     void CollectNear(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
         GatherCandidates(eye, x0, z0, objects, daylight);
-        MergeCrowdedFires(eye, x0, z0);
-        KeepNearest();
+        MergeCrowdedFires(eye);
+        KeepNearest(x0, z0);
     }
 
     /// <summary>
     /// Replaces the candidates that are crowded fires with their merged lamps (<see cref="MergedFires"/>).
     /// </summary>
-    void MergeCrowdedFires(Vector3 eye, float x0, float z0)
+    void MergeCrowdedFires(Vector3 eye)
     {
         _fires.Clear();
-        foreach (var (lamp, room, _, _) in _candidates) _fires.Note(Lamp(lamp), room is null, PowerFactor(lamp));
+        foreach (var (lamp, room, _) in _candidates) _fires.Note(Lamp(lamp), room is null, PowerFactor(lamp));
         if (!_fires.Merge()) return;
 
         int kept = 0;
@@ -796,12 +779,12 @@ internal sealed class WorldLamps : IDisposable
             if (!_fires.Absorbed(c)) _candidates[kept++] = _candidates[c];
 
         _candidates.RemoveRange(kept, _candidates.Count - kept);
-        for (int m = 0; m < _fires.Count; m++) AddCandidate(~m, _fires[m].Light, null, eye, x0, z0);
+        for (int m = 0; m < _fires.Count; m++) AddCandidate(~m, _fires[m].Light, null, eye);
     }
 
     /// <summary>
-    /// Every lamp that reaches the grid and is lit now into <see cref="_candidates"/>, with how far the eye is outside its reach (X/Z) and its
-    /// cells; an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) only with its room.
+    /// Every lamp that reaches the grid and is lit now into <see cref="_candidates"/>, with how far the eye is outside its reach (X/Z);
+    /// an interior lamp or an indoor fixture (<see cref="WorldLight.ContainerId"/>) only with its room.
     /// </summary>
     void GatherCandidates(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
@@ -815,7 +798,7 @@ internal sealed class WorldLamps : IDisposable
             var l = Moving[m];
             if (l.Position.X + l.Radius < x0 || l.Position.X - l.Radius > x1
                 || l.Position.Z + l.Radius < z0 || l.Position.Z - l.Radius > z1) continue;
-            ConsiderCandidate(movingBase + m, l, eye, x0, z0, objects, daylight);
+            ConsiderCandidate(movingBase + m, l, eye, objects, daylight);
         }
     }
 
@@ -845,13 +828,12 @@ internal sealed class WorldLamps : IDisposable
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
                     if (_buckets.TryGetValue((bx, bz), out var slice))
-                        ScanSlice(slice.Start, slice.Count, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, x0, z0,
-                            objects, daylight);
+                        ScanSlice(slice.Start, slice.Count, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, objects,
+                            daylight);
         }
 
         if (_largeCount > 0)
-            ScanSlice(_largeStart, _largeCount, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, x0, z0, objects,
-                daylight);
+            ScanSlice(_largeStart, _largeCount, vx0, vx1, vz0, vz1, ref minX, ref maxX, ref minZ, ref maxZ, ref lampIndex, eye, objects, daylight);
     }
 
     /// <summary>
@@ -859,7 +841,7 @@ internal sealed class WorldLamps : IDisposable
     /// forwards every hit to <see cref="ConsiderCandidate"/>.
     /// </summary>
     void ScanSlice(int start, int count, Vector<float> vx0, Vector<float> vx1, Vector<float> vz0, Vector<float> vz1, ref float minX, ref float maxX,
-        ref float minZ, ref float maxZ, ref int lampIndex, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
+        ref float minZ, ref float maxZ, ref int lampIndex, Vector3 eye, WorldObjectRenderer? objects, float daylight)
     {
         int end = start + count, step = Vector<float>.Count;
         for (int i = start; i < end; i += step)
@@ -876,7 +858,7 @@ internal sealed class WorldLamps : IDisposable
             {
                 int lane = BitOperations.TrailingZeroCount(mask);
                 int index = System.Runtime.CompilerServices.Unsafe.Add(ref lampIndex, i + lane);
-                ConsiderCandidate(index, _lamps![index], eye, x0, z0, objects, daylight);
+                ConsiderCandidate(index, _lamps![index], eye, objects, daylight);
                 mask &= mask - 1;
             }
         }
@@ -958,7 +940,7 @@ internal sealed class WorldLamps : IDisposable
     /// Adds lamp <paramref name="i"/> (<paramref name="l"/>, already inside the grid) to <see cref="_candidates"/> if it is lit and passes its room
     /// check.
     /// </summary>
-    void ConsiderCandidate(int i, WorldLight l, Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
+    void ConsiderCandidate(int i, WorldLight l, Vector3 eye, WorldObjectRenderer? objects, float daylight)
     {
         if (DebugOff.Count > 0 && DebugOff.Contains(i)) return;
         if (!WorldLights.IsLit(l, DaylightFor(l, daylight)) || PowerFactor(i) <= 0) return;
@@ -976,17 +958,17 @@ internal sealed class WorldLamps : IDisposable
         // A light goes with its building's meshes and flame: no pool of light from a torch the view does not show.
         if (objects is not null && objects.LightHidden(l)) return;
 
-        AddCandidate(i, l, room, eye, x0, z0);
+        AddCandidate(i, l, room, eye);
     }
 
     /// <summary>
-    /// Adds lamp <paramref name="i"/> to <see cref="_candidates"/> with how far the eye is outside its reach (X/Z) and the grid cells it covers.
+    /// Adds lamp <paramref name="i"/> to <see cref="_candidates"/> with how far the eye is outside its reach (X/Z).
     /// </summary>
-    void AddCandidate(int i, WorldLight l, InteriorVolume? room, Vector3 eye, float x0, float z0)
+    void AddCandidate(int i, WorldLight l, InteriorVolume? room, Vector3 eye)
     {
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
-        _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
+        _candidates.Add((i, room, outside));
     }
 
     /// <summary>
@@ -1012,21 +994,21 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// <see cref="_candidates"/> nearest first into <see cref="_near"/>, while fewer than <see cref="MaxLamps"/> and while their cells fit the index
-    /// (<see cref="BinIntoCells"/>): a crowded grid leaves out its farthest lamps instead of all of them.
+    /// (<see cref="LampGrid.TryAdd"/>): a crowded grid leaves out its farthest lamps instead of all of them.
     /// </summary>
-    void KeepNearest()
+    void KeepNearest(float x0, float z0)
     {
         _candidates.Sort(CompareCandidates);
         _near.Clear();
-        int entries = 0;
-        foreach (var (lamp, room, _, cells) in _candidates)
+        _bins.Reset(x0, z0);
+        foreach (var (lamp, room, _) in _candidates)
         {
             if (_near.Count >= MaxLamps) break;
-            if (entries + cells > IndexWidth * IndexRows) continue;
 
-            entries += cells;
-            _near.Add((lamp, room));
             var placed = Lamp(lamp);
+            if (!_bins.TryAdd(placed)) continue;
+
+            _near.Add((lamp, room));
             string placement = placed.PlacementId;
             if (placement.Length > 0 && (room is not null || placed.OwnFixture) && !_emitters.ContainsKey(placement))
                 _emitters.Add(placement, (uint)_emitters.Count + 1);
@@ -1036,23 +1018,11 @@ internal sealed class WorldLamps : IDisposable
     /// <summary>
     /// Nearest first (how far the eye is outside the reach), then by lamp number, so equal distances keep a stable order.
     /// </summary>
-    static int CompareCandidates((int Lamp, InteriorVolume? Room, float Distance, int CellCount) a,
-        (int Lamp, InteriorVolume? Room, float Distance, int CellCount) b)
+    static int CompareCandidates((int Lamp, InteriorVolume? Room, float Distance) a,
+        (int Lamp, InteriorVolume? Room, float Distance) b)
     {
         int byDistance = a.Distance.CompareTo(b.Distance);
         return byDistance != 0 ? byDistance : a.Lamp.CompareTo(b.Lamp);
-    }
-
-    /// <summary>
-    /// The grid cells (from <paramref name="x0"/>, <paramref name="z0"/>) a lamp's reach overlaps: its entries in the index (<see cref="BinIntoCells"/>).
-    /// </summary>
-    static int CellCount(WorldLight l, float x0, float z0)
-    {
-        int cx0 = Math.Max((int)MathF.Floor((l.Position.X - l.Radius - x0) / CellSize), 0);
-        int cx1 = Math.Min((int)MathF.Floor((l.Position.X + l.Radius - x0) / CellSize), Cells - 1);
-        int cz0 = Math.Max((int)MathF.Floor((l.Position.Z - l.Radius - z0) / CellSize), 0);
-        int cz1 = Math.Min((int)MathF.Floor((l.Position.Z + l.Radius - z0) / CellSize), Cells - 1);
-        return cx1 < cx0 || cz1 < cz0 ? 0 : (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
     }
 
     /// <summary>
@@ -1138,55 +1108,6 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// Lists each grid cell's lamps into the index: counted, then placed. False when they do not fit the index.
-    /// </summary>
-    bool BinIntoCells(float x0, float z0)
-    {
-        // Each cell lists the lamps whose reach overlaps it (counted, then placed).
-        Array.Clear(_counts);
-        for (int pass = 0; pass < 2; pass++)
-        {
-            int total = 0;
-            if (pass == 1)
-            {
-                for (int c = 0; c < _counts.Length; c++)
-                {
-                    _cellValues[c * 2] = total;
-                    _cellValues[c * 2 + 1] = 0;
-                    total += _counts[c];
-                }
-
-                if (total > IndexWidth * IndexRows) return false;
-            }
-
-            for (int k = 0; k < _near.Count; k++)
-            {
-                var l = Lamp(_near[k].Lamp);
-                int cx0 = Math.Max((int)MathF.Floor((l.Position.X - l.Radius - x0) / CellSize), 0);
-                int cx1 = Math.Min((int)MathF.Floor((l.Position.X + l.Radius - x0) / CellSize), Cells - 1);
-                int cz0 = Math.Max((int)MathF.Floor((l.Position.Z - l.Radius - z0) / CellSize), 0);
-                int cz1 = Math.Min((int)MathF.Floor((l.Position.Z + l.Radius - z0) / CellSize), Cells - 1);
-                for (int cz = cz0; cz <= cz1; cz++)
-                    for (int cx = cx0; cx <= cx1; cx++)
-                    {
-                        int c = cz * Cells + cx;
-                        if (pass == 0)
-                        {
-                            _counts[c]++;
-                            continue;
-                        }
-
-                        int at = (int)_cellValues[c * 2] + (int)_cellValues[c * 2 + 1];
-                        _indexValues[at] = k;
-                        _cellValues[c * 2 + 1]++;
-                    }
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
     /// Patches newly filled or resized lamp-tile placements from <see cref="Gi.LampTiles.Fill"/> into this frame's lamp-row texture before probes
     /// and the scene read it, so a newly lit lamp uses its shadow tile on its first frame without flashing unshadowed.
     /// </summary>
@@ -1222,15 +1143,10 @@ internal sealed class WorldLamps : IDisposable
     /// </summary>
     void UploadGrid()
     {
-        var full = new PixelRect(0, 0, Cells, Cells);
-        using (var batch = _ctx.Uploads.Begin())
-        {
-            batch.Write(_cells[_slot], 0, 0, full, MemoryMarshal.AsBytes(_cellValues.AsSpan()));
-            batch.Write(_index[_slot], 0, 0, new PixelRect(0, 0, IndexWidth, IndexRows), MemoryMarshal.AsBytes(_indexValues.AsSpan()));
-            var rows = new PixelRect(0, 0, DataWidth, (uint)_near.Count);
-            batch.Write(_data[_slot], 0, 0, rows, MemoryMarshal.AsBytes(_dataValues.AsSpan(0, _near.Count * DataWidth)));
-
-        }
+        using var batch = _ctx.Uploads.Begin();
+        _grid = _bins.Upload(batch, _cells[_slot], _index[_slot]);
+        var rows = new PixelRect(0, 0, DataWidth, (uint)_near.Count);
+        batch.Write(_data[_slot], 0, 0, rows, MemoryMarshal.AsBytes(_dataValues.AsSpan(0, _near.Count * DataWidth)));
     }
 
     #endregion
