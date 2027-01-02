@@ -313,7 +313,7 @@ an original save's three nests hold 10, 11 and 1, and Meitou's lay on a multipla
   slope up to the record's `max slope`, at a random yaw, made by the building factory (`FUN_140930120`, `FUN_14057cc70`) with their +0x241 flag set. **Not modelled**: a nest's
   Prisoner Poles (cages) are what the Fog Islands' fogmen carry their victims to ([#132](https://github.com/VlcekM/MeitouClient/issues/132)).
   - Standing on the home (**Observed**, decompile): a resident nest's spot names its home (`FUN_14057f1f0` hands the town the nest, the home's position and the home,
-    `FUN_140929340`, list +0x500). Each piece's height comes from a ray cast straight down from 10000 above it (mask 0x204: the terrain and group 9, a building's
+    `FUN_140929340`, list +0x500, saved in [the town's state](save.md#a-towns-own-nests)). Each piece's height comes from a ray cast straight down from 10000 above it (mask 0x204: the terrain and group 9, a building's
     ordinary floor-0 parts, [collision groups](collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)); when it first hits that
     home, the piece is made as the home's child at the hit's height, tilted to the hit's normal up to its `max slope`, and goes into the home's
     interior objects (`FUN_14054f3d0`); else it stands on its own. **Observed** (1.0.65 through KenshiHarness, the Wanderer save at The Hub,
