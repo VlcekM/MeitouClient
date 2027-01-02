@@ -129,12 +129,14 @@ public static class BuildingSave
 
     /// <summary>
     /// Whether a building instance is a saved non-level site: a registry id, a state that is not a town's construction and either owned by the
-    /// player faction or marked as an admin town-expansion site (<see cref="TownBuiltKey"/>).
+    /// player faction or marked as an admin town-expansion site (<see cref="TownBuiltKey"/>). Not a level building a code mod took over, whose id can
+    /// have the same pattern.
     /// </summary>
     static bool IsPlayerBuilt(string instanceId, FcsRecord? state, string playerFactionId) =>
         state is not null
         && (state.Strings.GetValueOrDefault("owner faction ID") == playerFactionId || state.Bools.GetValueOrDefault(TownBuiltKey))
         && !Locks.FixtureRegistry.HasRebuildSite(state)
+        && !state.Bools.GetValueOrDefault(Locks.FixtureRegistry.TakenOverKey)
         && BuildingRegistry.TryParseId(instanceId, out _, out _);
 
     #endregion

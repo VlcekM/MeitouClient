@@ -3011,7 +3011,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   TownBuildingDamage)` (condition now, amount lost, attacker) and `BuildingRuinChanged(World, in TownBuildingRuin)` for every town building that
   becomes a ruin or stands again once the world is ready, an override's included (not a load's restored state), after the change; a throw disables
   both for that world. Saved: the condition as `meitou condition` ([save](formats/save.md) "Building condition"), the ruin as `destroyed`, a
-  level-file ruin stood up with `meitou stood up`; a load keeps what a mod did under a town override too. A town override resetting the zone makes
+  ruin stood up with `meitou stood up`; a load keeps what a mod did under a town override too. A town override resetting the zone makes
   its buildings whole again. The selected building's Condition bar shows the share.
   **Verified** by `TownBuildingDamageTests` (synthetic town): refusals, damage to a ruin and back, the notices, the residents and their shop
   moving out, and save/read round trips of the condition, a ruin and a stood-up level ruin.
@@ -3063,7 +3063,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
   nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` (on demand when called by a mod; zero
   per-tick cost when unused) applies the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded
-  zones of an unloaded town, skipping every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false
+  zones of an unloaded town, skipping every human-owned building, leaving as they are the buildings a mod ruined or stood up with `SetRuined`, and keeping the structure and contents of any building key in `keepBuildings` (false
   during the parallel phase or for an unknown, loaded, loading or active-zone town). `PopulateEmptyHomes(world, site)` (on demand when called by a
   mod; zero per-tick cost when unused) houses and spawns the current version's residents into the free standing homes of a loaded town only (keeping
   existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds, ruin-only templates, and homes already occupied by a

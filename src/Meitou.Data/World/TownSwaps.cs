@@ -344,10 +344,7 @@ public sealed class TownSwaps(GameDatabase db, WorldLevelData levels, BuildingLa
         string? was = resolved.Placement.FurnitureOwner ?? levels.FurnitureOwners?.GetValueOrDefault(b.Key);
         if (was == owner || !FurnishDiffers(resolved.Record, b.Key, was ?? "", owner)) return null;
 
-        return TownBuildings.LayAgain(db, layouts, b with
-        {
-            Resolved = resolved with { Placement = resolved.Placement with { FurnitureOwner = owner } },
-        });
+        return TownBuildings.Furnish(db, layouts, b, owner);
     }
 
     /// <summary>

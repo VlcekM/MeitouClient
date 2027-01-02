@@ -28,9 +28,11 @@ public sealed partial class FixtureRegistry
         var resident = save is not null && handles is not null ? ResidentLayouts(save, handles, data) : null;
         foreach (var site in data.Sites)
         {
-            foreach (var b in site.Buildings.ToList())
+            foreach (var booted in site.Buildings.ToList())
             {
-                if (Saved.GetValueOrDefault(b.Key) is { } saved && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
+                var saved = Saved.GetValueOrDefault(booted.Key);
+                var b = saved is null ? booted : FurnishFromSave(world, data, site.Index, booted, saved);
+                if (saved is not null && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
                 {
                     // The level editor's own copy of the saved layout stays: the save names it by the layout it was made from.
                     string exterior = saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, "");
@@ -42,6 +44,19 @@ public sealed partial class FixtureRegistry
                     Relay(world, data, site.Index, b, fallback.Interior, fallback.Exterior);
             }
         }
+    }
+
+    /// <summary>
+    /// A taken-over building takes the furniture of the faction its saved state names (<see cref="FurnitureOwnerKey"/>), before its contents,
+    /// locks and beds are placed.
+    /// </summary>
+    TownBuilding FurnishFromSave(World world, PopulationData data, int site, TownBuilding b, FcsRecord saved)
+    {
+        if (saved.Strings.GetValueOrDefault(FurnitureOwnerKey) is not { Length: > 0 } owner) return b;
+
+        var furnished = data.Refurnish(site, b, owner);
+        if (!ReferenceEquals(furnished, b)) Publish(world, data, site, b, furnished);
+        return furnished;
     }
 
     /// <summary>
@@ -140,15 +155,24 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void Relay(World world, PopulationData data, int site, TownBuilding b, string interior, string exterior, BuildingNaming? naming = null)
     {
-        bool destroyed = IsDestroyed(b);
         var relaid = data.Relay(site, b, interior, exterior, naming);
         if (relaid.LayoutName(exterior: false) == b.LayoutName(exterior: false) && relaid.LayoutName(exterior: true) == b.LayoutName(exterior: true))
             return;
 
-        _ruins[b.Key] = Listing(relaid, destroyed);
+        Publish(world, data, site, b, relaid);
+    }
+
+    /// <summary>
+    /// A building made again in <paramref name="old"/>'s place: the published list has it, a registered town's item slots follow, and a standing
+    /// one's room and lamps.
+    /// </summary>
+    void Publish(World world, PopulationData data, int site, TownBuilding old, TownBuilding made)
+    {
+        bool destroyed = IsDestroyed(old);
+        _ruins[old.Key] = Listing(made, destroyed);
         RuinsRevision++;
-        world.ItemSlots.RelayBuilding(world, data, site, b, relaid);
-        if (!destroyed && _sites.Contains(site) && data.Sight is { } sight) world.Sight.Relay(sight, relaid);
+        world.ItemSlots.RelayBuilding(world, data, site, old, made);
+        if (!destroyed && _sites.Contains(site) && data.Sight is { } sight) world.Sight.Relay(sight, made);
     }
 
     /// <summary>

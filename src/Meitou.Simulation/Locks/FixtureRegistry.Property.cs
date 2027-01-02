@@ -92,7 +92,7 @@ public sealed partial class FixtureRegistry
     /// The Meitou key of a building state a code mod gave the player with its contents (<see cref="TakeOverBuilding"/>): the loader registers it as
     /// the player's property and keeps its interior, where a player owner alone would count as a bought, emptied house.
     /// </summary>
-    const string TakenOverKey = "meitou taken over";
+    internal const string TakenOverKey = "meitou taken over";
     /// <summary>
     /// The Meitou key of a building state that has a rebuild site (<see cref="Property.Construction"/>): its progress and materials are the state's.
     /// Read through <see cref="HasRebuildSite"/>.
@@ -102,6 +102,11 @@ public sealed partial class FixtureRegistry
     /// The Meitou key of a town building's custom name (matching <see cref="Saving.BuildingSave.CustomNameKey"/>), written only when set.
     /// </summary>
     const string CustomNameKey = "meitou custom name";
+    /// <summary>
+    /// The Meitou GAMESTATE_BUILDING key of a taken-over building: the faction whose building swaps furnished it, when a town change chose one
+    /// (absent: the level's).
+    /// </summary>
+    internal const string FurnitureOwnerKey = "meitou furniture owner";
 
     /// <summary>
     /// Original shacks kept for municipal use as the Hub's residential districts expand.
@@ -750,10 +755,15 @@ public sealed partial class FixtureRegistry
     /// the housing's (<see cref="PopulationData.LevelOwnerOf"/>).
     /// </summary>
     public int OwnerNow(PopulationData data, TownBuilding b, int townFaction) =>
-        PropertyOwner(b.Key)
-        ?? OfBuilding(b.Key).FirstOrDefault()?.Owner
+        LiveOwner(b.Key)
         ?? SavedOwner(data, b)
         ?? data.LevelOwnerOf(b, townFaction);
+
+    /// <summary>
+    /// The owner this world has given a building: its property's, else its fixtures'; null when it has neither. A building without fixtures has its
+    /// owner only in its property.
+    /// </summary>
+    int? LiveOwner(string building) => PropertyOwner(building) ?? OfBuilding(building).FirstOrDefault()?.Owner;
 
     /// <summary>
     /// Writes each town building's owner into its saved record as <c>owner faction ID</c>: the original saves the live owner, not the level's
@@ -1205,7 +1215,12 @@ public sealed partial class FixtureRegistry
         DropDerivedLists();
         SetPublic(key, false);
         RegisterTownConstruction(world, p, ruin);
-        DropRuin(key);
+
+        // Whole again, but the mark of a ruin a mod stood up stays: once the building is back with its city, a load must not ruin it again. A
+        // taken-over building without a site keeps its listing, as after a load: the host shows the layout a town version gave it, and a save
+        // writes its names.
+        _conditions.Set(key, 1);
+        if (!p.TakenOver || p.Construction is not null) Unlist(key);
         if (!ruin && Saved?.GetValueOrDefault(key) is { } saved) saved.Bools["destroyed"] = false;   // a town override stood it up since the load
     }
 
@@ -1373,6 +1388,7 @@ public sealed partial class FixtureRegistry
     {
         if (!_rebuilt.Contains(building) && !IsEmptied(building) && RuinNow(building) != true) return;
 
+        state.Strings.Remove(FurnitureOwnerKey);
         var contents = state.Strings.Keys
             .Where(k => k.StartsWith(ContainerSave.KeyPrefix, StringComparison.Ordinal))
             .ToList();
@@ -1460,17 +1476,19 @@ public sealed partial class FixtureRegistry
     public bool IsReset(string building) => _resetBuildings.ContainsKey(building);
 
     /// <summary>
-    /// A reset building's keys the live writers do not touch: its owner (its fixtures', else the one it was reset to) and its level <c>destroyed</c>.
+    /// A reset building's keys the live writers do not touch: its owner (<see cref="LiveOwner"/>, else the one it was reset to) and its level
+    /// <c>destroyed</c>.
     /// </summary>
     void WriteReset(string building, FcsRecord state)
     {
         if (!_resetBuildings.TryGetValue(building, out var reset)) return;
-        int owner = OfBuilding(building).FirstOrDefault()?.Owner ?? reset.Owner;
+        int owner = LiveOwner(building) ?? reset.Owner;
         if ((uint)owner < (uint)reset.Data.Factions.Count)
             state.Strings["owner faction ID"] = reset.Data.FactionRecord(owner).Id;
         else if (!reset.Data.Relations.IsClan(owner)) state.Strings.Remove("owner faction ID");
 
         state.Bools["destroyed"] = IsDestroyed(reset.Building);
+        if (!IsTakenOver(building)) state.Strings.Remove(FurnitureOwnerKey);
     }
 
     /// <summary>
@@ -1487,7 +1505,7 @@ public sealed partial class FixtureRegistry
         {
             if (_resetBuildings.ContainsKey(building) || !states.TryGetValue(building, out var state)) continue;
 
-            int owner = PropertyOwner(building) ?? OfBuilding(building).FirstOrDefault()?.Owner ?? transferred;
+            int owner = LiveOwner(building) ?? transferred;
             if ((uint)owner < (uint)data.Factions.Count)
                 state.Strings["owner faction ID"] = data.FactionRecord(owner).Id;
             else if (!data.Relations.IsClan(owner)) state.Strings.Remove("owner faction ID");
@@ -1551,6 +1569,10 @@ public sealed partial class FixtureRegistry
     {
         if (!_properties.TryGetValue(building, out var p)) return;
 
+        // The contents of a taken-over house are keyed by its layout's objects, and one with a construction site is on no list that writes the names.
+        if (p.TakenOver) WriteLayouts(p.Building, state);
+        WriteFurnitureOwner(p, state);
+
         // A clan's property is not in the original's files: it is kept in the clans' sidecar (ClanProperties).
         if (p.Data.Relations.IsClan(p.Owner))
         {
@@ -1559,6 +1581,18 @@ public sealed partial class FixtureRegistry
         }
 
         WritePropertyKeys(building, p, state);
+    }
+
+    /// <summary>
+    /// A human faction's taken-over building names the faction whose swaps furnished it: its town houses no residents in it, so a load cannot work
+    /// that out again, and its containers, locks and beds are numbered by the pieces those swaps leave (<see cref="FurnitureOwnerKey"/>). One back
+    /// with its city is furnished by the town again.
+    /// </summary>
+    static void WriteFurnitureOwner(Property p, FcsRecord state)
+    {
+        if (p.TakenOver && p.Data.Relations.IsHuman(p.Owner) && p.Building.Resolved?.Placement.FurnitureOwner is { } owner)
+            state.Strings[FurnitureOwnerKey] = owner;
+        else state.Strings.Remove(FurnitureOwnerKey);
     }
 
     /// <summary>

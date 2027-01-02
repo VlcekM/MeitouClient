@@ -1060,6 +1060,20 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// Lays building <paramref name="b"/> of town <paramref name="site"/> out with the furniture <paramref name="owner"/>'s swaps give it
+    /// (<see cref="TownBuildings.Furnish"/>): the new building takes its place in <see cref="TownSite.Buildings"/> and is returned;
+    /// <paramref name="b"/> itself when there are no layouts.
+    /// </summary>
+    internal TownBuilding Refurnish(int site, TownBuilding b, string owner)
+    {
+        if (Layouts is null) return b;
+
+        var furnished = TownBuildings.Furnish(Db, Layouts, b, owner);
+        if (!ReferenceEquals(furnished, b)) Replace(site, b, furnished);
+        return furnished;
+    }
+
+    /// <summary>
     /// The replaced towns' building swaps; null without level data.
     /// </summary>
     public TownSwaps? Swaps { get; set; }
