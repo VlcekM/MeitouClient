@@ -4779,7 +4779,9 @@ below), so a spot whose floor is not under it is walked to (and residents spawne
 point within 12 (`IWalkability.FloorNear`), and no step goes down into such a hole (`StandDrop`,
 [pathfinding](game/pathfinding.md)). A home with no node makes its squads at its origin; for a building with an
 interior (not a gate, whose guards stay on the ground under its walkway) they go on its lowest floor more than 12 above the terrain within 40 of the
-origin, one inside the house first (its steps and porch are lower: a Swamp Shack's shopkeeper stood outside the door, #4334), else the ground there
+origin, one inside the house first (its steps and porch are lower: a Swamp Shack's shopkeeper stood outside the door, #4334) and that storey's floor
+at the origin itself before a lower one beside it (the Old Empire Supply Outpost's spiders stood between boxes 24 away, #4860; **Observed**, 1.0.65:
+the original makes them within 5 of the origin), else the ground there
 (raised Swamp Houses and Cannibal Shacks: floor 25..55 above the origin, the ground under it within 10). A node with no
 floor near it puts them on the nearest meshed storey below (`PopulationSystem.HomeFloor`, engine choices). **Observed** (headless probe of every
 town, 600 ticks): characters on the ground under a building floor went from 278 to 128 of 9060; ~80 of those are gate guards, the rest mostly

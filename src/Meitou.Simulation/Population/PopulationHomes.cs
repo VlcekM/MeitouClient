@@ -294,8 +294,8 @@ public sealed partial class PopulationSystem
     /// spot's height stands): at a node, the nearest storey below it on the mesh (an upper room the mesh does not reach, Observed: Stack's Longhouse
     /// <c>4-Newwworld-INGAME</c>); at the origin of a building without nodes, its lowest floor more than <see cref="RaisedFloor"/> above the terrain
     /// (raised houses, whose floor is 25..55 above their origin, Observed: the Swamp Houses and Cannibal Shacks), one inside the house before the
-    /// steps and the porch at its door, which are lower (#4334). Only buildings with an interior (an <c>interior mask</c>, not a gateway), so gate
-    /// guards stay on the ground under the walkway.
+    /// steps and the porch at its door, which are lower (#4334), and that storey's floor at the origin itself before a lower one beside it (#4860).
+    /// Only buildings with an interior (an <c>interior mask</c>, not a gateway), so gate guards stay on the ground under the walkway.
     /// </summary>
     Vector3? HomeFloor(IWalkability walk, TownBuilding home, float x, float z, float y)
     {
@@ -317,7 +317,7 @@ public sealed partial class PopulationSystem
         Vector3? outside = null;
         for (float h = terrain + RaisedFloor; h <= MathF.Max(y, terrain) + FloorScanReach; h += FloorScanStep)
         {
-            if (room is not null && FloorAround(walk, x, z, h, room) is { } inside) return inside;
+            if (room is not null && FloorAround(walk, x, z, h, room) is { } inside) return OwnFloor(walk, x, z, h, room) ?? inside;
 
             outside ??= FloorAround(walk, x, z, h);
             if (room is null && outside is not null) break;
@@ -327,13 +327,28 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The nearest point within <see cref="FloorScanRadius"/> of (x, z) on rings 4 apart (8 directions each) whose floor is within half a scan step of
+    /// The floor of <paramref name="room"/> at (x, z) itself, at height <paramref name="h"/> or at most <see cref="RaisedFloor"/> above it, so on the
+    /// same storey; null: none (furniture). The original makes residents at the origin, and a slightly lower floor beside it can be a gap between
+    /// boxes (the Old Empire Supply Outpost's spiders, #4860).
+    /// </summary>
+    static Vector3? OwnFloor(IWalkability walk, float x, float z, float h, InteriorVolume room)
+    {
+        for (float up = 0; up <= RaisedFloor; up += FloorScanStep)
+        {
+            if (FloorAround(walk, x, z, h + up, room, radius: 0) is { } own) return own;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The nearest point within <paramref name="radius"/> of (x, z) on rings 4 apart (8 directions each) whose floor is within half a scan step of
     /// <paramref name="h"/> and more than <see cref="RaisedFloor"/> above the terrain there (not the ground beside the house); with
     /// <paramref name="room"/> only one inside it.
     /// </summary>
-    static Vector3? FloorAround(IWalkability walk, float x, float z, float h, InteriorVolume? room = null)
+    static Vector3? FloorAround(IWalkability walk, float x, float z, float h, InteriorVolume? room = null, float radius = FloorScanRadius)
     {
-        for (float r = 0; r <= FloorScanRadius; r += FloorScanStep)
+        for (float r = 0; r <= radius; r += FloorScanStep)
         {
             for (int k = 0; k < (r == 0 ? 1 : 8); k++)
             {

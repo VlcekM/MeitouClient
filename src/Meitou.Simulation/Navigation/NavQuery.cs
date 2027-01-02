@@ -153,6 +153,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     public const float GoalFloorSlack = 40;
     /// <summary>
+    /// How far (units) above or below the goal the polygon found may lie before one on the goal's floor is looked for
+    /// (<see cref="NavWorld.TryFindGoalPolygon"/>; engine choice: <see cref="NavmeshWalkability.StandDrop"/>, the most a walker steps down).
+    /// </summary>
+    internal const float GoalStep = NavmeshWalkability.StandDrop;
+    /// <summary>
     /// How far (units, X/Z) from the goal a polygon on the goal's floor is looked for when the one found is on another floor
     /// (<see cref="NavWorld.TryFindGoalPolygon"/>): the original's goal face search box, half size 30 Havok units (<b>Verified</b>, decompile).
     /// </summary>

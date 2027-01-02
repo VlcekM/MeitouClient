@@ -586,10 +586,11 @@ public sealed class ZoneNavMesh
         Nearest(x, y, z, maxDistance, out distance, skip, heightSlack, 0, null);
 
     /// <summary>
-    /// Applies a local or world polygon filter directly so a world search needs no delegate per neighbouring zone.
+    /// Applies a local or world polygon filter directly so a world search needs no delegate per neighbouring zone. With
+    /// <paramref name="in3D"/> the polygon nearest in 3D wins, one beside the point at its edge's own height (<see cref="Distance3D"/>).
     /// </summary>
     internal int Nearest(float x, float y, float z, float maxDistance, out float distance, Func<int, bool>? skip,
-        float heightSlack, int zone, Func<NavRef, bool>? skipWorld, bool skipDoors = false)
+        float heightSlack, int zone, Func<NavRef, bool>? skipWorld, bool skipDoors = false, bool in3D = false)
     {
         var ix = _index.Value;
         distance = float.MaxValue;
@@ -622,14 +623,16 @@ public sealed class ZoneNavMesh
                     if (d > maxDistance) continue;
 
                     // Height can only increase the score. A tie keeps the first polygon.
-                    float horizontal = d * 4;
+                    float horizontal = in3D ? d : d * 4;
                     if (horizontal >= bestScore) continue;
 
-                    float py = HeightAt(p, Math.Clamp(x, ix.Min[p].X, ix.Max[p].X), Math.Clamp(z, ix.Min[p].Y, ix.Max[p].Y));
+                    float py = in3D
+                        ? HeightBeside(p, x, z, d)
+                        : HeightAt(p, Math.Clamp(x, ix.Min[p].X, ix.Max[p].X), Math.Clamp(z, ix.Min[p].Y, ix.Max[p].Y));
                     if (Math.Abs(py - y) > heightSlack) continue;
 
                     // XZ distance first, then how far the surface is from the wanted height.
-                    float score = horizontal + Math.Abs(py - y);
+                    float score = in3D ? Distance3D(d, py - y) : horizontal + Math.Abs(py - y);
                     if (score < bestScore)
                     {
                         bestScore = score;
@@ -702,6 +705,18 @@ public sealed class ZoneNavMesh
         }
         return y;
     }
+
+    /// <summary>
+    /// The polygon's height for a point (x, z) <paramref name="distance"/> away from it (<see cref="DistanceXz"/>): beside it the nearest edge's own,
+    /// as its samples past the edge hold the surface next to it (a roof's edge over a stair read 24 too low, #4851).
+    /// </summary>
+    internal float HeightBeside(int polygon, float x, float z, float distance) =>
+        distance > 0 ? NavWorld.OutlinePoint(this, polygon, new Vector3(x, 0, z)).Y : HeightAt(polygon, x, z);
+
+    /// <summary>
+    /// How far a polygon is from a point <paramref name="horizontal"/> beside it on the XZ plane and <paramref name="vertical"/> above or below it.
+    /// </summary>
+    internal static float Distance3D(float horizontal, float vertical) => MathF.Sqrt(horizontal * horizontal + vertical * vertical);
 
     /// <summary>
     /// A polygon's height at (x, z) from its <see cref="Heights"/> entry: the heightmap for <see cref="HeightGrid.OnTerrain"/>, the terrain
