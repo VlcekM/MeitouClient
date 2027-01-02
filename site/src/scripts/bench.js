@@ -67,7 +67,9 @@
    * The legacy kit (benchmark version 0) is always the last item.
    */
   const RANGES = [
-    { bench: 1, since: "0.54.0" },
+    { bench: 2, since: "0.63.0" },
+    { bench: 2, since: "0.54.0" },
+    { bench: 2, since: "0.48.0" },
     { bench: 1, since: "0.47.0" },
     { bench: 1, since: "0.42.0" },
     { bench: 1, since: "0.39.1" },
