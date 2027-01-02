@@ -3246,6 +3246,12 @@ msgstr "В подсказке предмета под курсором пока�
 msgid "Show names"
 msgstr "Показывать имена"
 
+msgid "Hide obscured player tags"
+msgstr "Скрывать имена за преградами"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "В сетевой игре скрывает имена и точки персонажей других кланов, если их заслоняют рельеф или здания."
+
 msgid "Player tag range"
 msgstr "Дальность имён игроков"
 

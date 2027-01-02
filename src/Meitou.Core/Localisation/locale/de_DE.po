@@ -3240,6 +3240,12 @@ msgstr "Im Hinweis des überfahrenen Gegenstands den vorzeichenbehafteten Unters
 msgid "Show names"
 msgstr "Namen anzeigen"
 
+msgid "Hide obscured player tags"
+msgstr "Verdeckte Namensschilder ausblenden"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "Blendet im Mehrspielermodus Namensschilder und Punkte anderer Clans aus, wenn Gelände oder Gebäude die Sicht versperren."
+
 msgid "Player tag range"
 msgstr "Spieler-Namensreichweite"
 

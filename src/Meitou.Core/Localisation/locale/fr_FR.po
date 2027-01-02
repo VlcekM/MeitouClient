@@ -3246,6 +3246,12 @@ msgstr "Dans l'infobulle de l'objet survolé, afficher l'écart signé sur chaqu
 msgid "Show names"
 msgstr "Afficher les noms"
 
+msgid "Hide obscured player tags"
+msgstr "Masquer les noms hors de vue"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "En multijoueur, masque les noms et les points des autres clans quand le relief ou les bâtiments bloquent la vue."
+
 msgid "Player tag range"
 msgstr "Portée des noms des joueurs"
 

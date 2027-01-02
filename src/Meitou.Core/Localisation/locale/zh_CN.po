@@ -4395,6 +4395,12 @@ msgstr "在悬停物品的提示中，于共有的数值行上显示带符号的
 msgid "Show names"
 msgstr "显示名字"
 
+msgid "Hide obscured player tags"
+msgstr "隐藏被遮挡的玩家名牌"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "多人游戏中，当地形或建筑物挡住视线时，隐藏其他氏族角色的名牌和圆点。"
+
 msgid "Player tag range"
 msgstr "玩家标签范围"
 

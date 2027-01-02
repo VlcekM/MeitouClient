@@ -583,11 +583,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             || Picking.ShownInteriorHit?.Invoke(ray.Origin, ray.Direction, distance) is not null;
 
     /// <summary>
-    /// Whether a character or an object the ray meets at <paramref name="distance"/> is out of the pointer's reach: <see cref="Hidden"/> (with
-    /// <paramref name="drawn"/>), or the terrain or a building without rooms stands before it (<see cref="WorldPicking.Blocked"/>).
+    /// Whether a building or terrain blocks the ray to a character or object at <paramref name="distance"/>. Set <paramref name="limitToTarget"/>
+    /// for a single sight line that need not collect hits beyond the target for other picks.
     /// </summary>
-    internal bool Obscured((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) =>
-        Hidden(ray, distance, drawn) || Picking.Blocked(ray, distance);
+    internal bool Obscured((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false, bool limitToTarget = false) =>
+        Hidden(ray, distance, drawn) || Picking.Blocked(ray, distance, limitToTarget);
 
     /// <summary>
     /// <see cref="Obscured"/> for the player's own site: a closed building it stands in does not hide it, as the original takes what stands inside a
@@ -832,6 +832,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
     /// </summary>
     public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
+
+    /// <summary>
+    /// Hide other clans' name tags behind terrain and buildings (<see cref="UserConfig.HideObscuredPlayerTags"/>).
+    /// </summary>
+    public bool HideObscuredPlayerTags { get; set; } = true;
 
     /// <summary>
     /// On-screen player character threshold above which overlapping multiplayer overhead name tags collapse to small faction dots

@@ -634,19 +634,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("No animations", () => menu.Config.NoAnimations, v => menu.Player.NoAnimations = menu.Config.NoAnimations = v, OnOff: true)));
         result.Add(new("Settings window opacity", "How opaque the settings window is. Lower it to see the world behind it while tweaking settings.",
             Slider: menu.Window.OpacitySlider));
-        result.Add(new("Show names",
-            "Shows names above your characters. When off, only stealth and light icons stay visible.",
-            Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
-        if (menu.Config.ShowNames)
-        {
-            result.Add(new(PlayerTagRangeSlider.Label,
-                "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them.",
-                Slider: PlayerTagRangeSlider, Depth: 1));
-            result.Add(new(PlayerTagDotsSlider.Label,
-                "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are "
-                    + "on screen. Always uses dots at any count, and Off disables dots.",
-                Slider: PlayerTagDotsSlider, Depth: 1));
-        }
+        AddNameTagRows(result);
         result.Add(new("Show mod information",
             "Shows which mods an item or building comes from at the bottom of tooltips and descriptions.",
             Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
@@ -731,6 +719,30 @@ sealed class GamePages(SettingsMenu menu)
                     OnOff: true),
                 Depth: 1));
         }
+    }
+
+    /// <summary>
+    /// Name visibility and the multiplayer options under Show names.
+    /// </summary>
+    void AddNameTagRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Show names",
+            "Shows names above your characters. When off, only stealth and light icons stay visible.",
+            Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        if (!menu.Config.ShowNames) return;
+
+        result.Add(new(PlayerTagRangeSlider.Label,
+            "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them.",
+            Slider: PlayerTagRangeSlider, Depth: 1));
+        result.Add(new("Hide obscured player tags",
+            "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view.",
+            Toggle: new("Hide obscured player tags", () => menu.Config.HideObscuredPlayerTags,
+                v => menu.Player.HideObscuredPlayerTags = menu.Config.HideObscuredPlayerTags = v, OnOff: true),
+            Depth: 1));
+        result.Add(new(PlayerTagDotsSlider.Label,
+            "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are "
+                + "on screen. Always uses dots at any count, and Off disables dots.",
+            Slider: PlayerTagDotsSlider, Depth: 1));
     }
 
     /// <summary>

@@ -189,6 +189,8 @@ sealed class WorldPicking(PlayerInterface player)
         foreach (var candidate in host.Placement.StaticAlong(origin, direction, limit))
         {
             var b = candidate.Placement;
+            if (!RayPassesXz((origin, direction), b.Position, candidate.Footprint.Reach, limit)) continue;
+
             // A building with rooms answers for its own collision (InteriorFaceHit): its hidden floors do not count, its walls drop to the floor
             // inside, and a click on a closed house's wall goes in.
             if (candidate.Plot || HasRooms?.Invoke(b.Key) == true || player.LevelEditorPanel.Services?.IsCleared(b.Key) == true) continue;
@@ -1007,9 +1009,11 @@ sealed class WorldPicking(PlayerInterface player)
     /// (docs/game/ui-input.md "Building picking and selection"). A building whose collision shape holds the hit point (a bed, a cage, a container)
     /// does not hide it.
     /// </summary>
-    internal bool Blocked((Vector3 Origin, Vector3 Direction) ray, float distance)
+    internal bool Blocked((Vector3 Origin, Vector3 Direction) ray, float distance, bool limitToTarget = false)
     {
-        var (ground, hits) = Blockers(ray.Origin, ray.Direction);
+        var (ground, hits) = limitToTarget
+            ? SegmentBlockers(ray.Origin, ray.Direction, distance)
+            : Blockers(ray.Origin, ray.Direction);
         float before = distance - BlockMargin;
         if (ground < before) return true;
 
@@ -1020,6 +1024,16 @@ sealed class WorldPicking(PlayerInterface player)
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// A name tag has its own ray each frame. Stop at the character and visit buildings lazily so a terrain hit skips them altogether.
+    /// </summary>
+    (float Ground, IEnumerable<StaticHit> Hits) SegmentBlockers(Vector3 origin, Vector3 direction, float distance)
+    {
+        var terrain = GroundHit(origin, direction, distance);
+        float reach = FloorReach(origin, direction, terrain);
+        return (reach, player.Build.Services is { } host ? StaticHits(host, origin, direction, distance) : []);
     }
 
     /// <summary>

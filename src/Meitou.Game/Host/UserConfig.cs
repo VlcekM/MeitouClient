@@ -579,6 +579,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
+
+    /// <summary>
+    /// Hide other clans' name tags behind terrain and buildings in multiplayer (Interface settings, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HideObscuredPlayerTags { get; set; } = true;
+
     /// <summary>
     /// On-screen player character threshold above which overlapping multiplayer overhead name tags collapse to small faction dots (Interface
     /// settings, <see cref="MinPlayerTagDots"/> = always … <see cref="MaxPlayerTagDots"/> = off; default <see cref="DefaultPlayerTagDots"/>).

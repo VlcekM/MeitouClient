@@ -3246,6 +3246,12 @@ msgstr "마우스를 올린 아이템 설명에 공통 수치 행의 부호 있�
 msgid "Show names"
 msgstr "이름 표시"
 
+msgid "Hide obscured player tags"
+msgstr "가려진 이름표 숨기기"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "멀티플레이에서 지형이나 건물에 가려진 다른 클랜 캐릭터의 이름표와 점을 숨깁니다."
+
 msgid "Player tag range"
 msgstr "플레이어 태그 범위"
 

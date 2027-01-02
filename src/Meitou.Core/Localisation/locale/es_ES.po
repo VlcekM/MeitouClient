@@ -3246,6 +3246,12 @@ msgstr "En la ayuda del objeto bajo el cursor, muestra la diferencia con signo e
 msgid "Show names"
 msgstr "Mostrar nombres"
 
+msgid "Hide obscured player tags"
+msgstr "Ocultar etiquetas tapadas"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "En multijugador, oculta las etiquetas de nombre y los puntos de otros clanes cuando el terreno o los edificios bloquean la vista."
+
 msgid "Player tag range"
 msgstr "Alcance de etiquetas de jugadores"
 

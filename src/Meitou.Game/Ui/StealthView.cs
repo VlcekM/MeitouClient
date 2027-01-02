@@ -293,7 +293,7 @@ sealed class StealthView(PlayerInterface player)
             bool defaultVisible = own
                 ? c.IsPlayer && c.Name.Length > 0 && (speaking || player.ShowNames)
                 : rangeAlpha > 0f;
-            bool visible = ResolveTag(c, own, defaultVisible, out var over);
+            bool visible = ResolveTag(c, anchor, feet, own, defaultVisible, out var over);
             if (!visible)
             {
                 if (own && c.Stealth is { } stealth && over?.Visible != false)
@@ -353,14 +353,17 @@ sealed class StealthView(PlayerInterface player)
         bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
         bool defaultVisible = c.IsPlayer && c.Name.Length > 0 && (own || !NameHidden(c.Faction))
             && (speaking || (player.ShowNames && (own || player.Viewer.Mode == PlayerMode.FreeClans && player.PlayerTagRange > 0 && OthersTagShown(feet))));
-        return ResolveTag(c, own, defaultVisible, out over);
+        return ResolveTag(c, c, feet, own, defaultVisible, out over);
     }
 
     /// <summary>
-    /// Resolves any mod override on top of <paramref name="defaultVisible"/>.
+    /// Apply camera visibility to other clans' tags, including speakers and fading names, before extensions get their say.
     /// </summary>
-    bool ResolveTag(CharacterSnapshot c, bool own, bool defaultVisible, out UiNameTagOverride? over)
+    bool ResolveTag(CharacterSnapshot c, CharacterSnapshot anchor, Vector3 feet, bool own, bool defaultVisible, out UiNameTagOverride? over)
     {
+        if (defaultVisible && !own && player.PlaysOnServer && player.HideObscuredPlayerTags)
+            defaultVisible = !TagObscured(anchor, feet);
+
         if (!player.HasModNameTags)
         {
             over = null;
@@ -372,6 +375,19 @@ sealed class StealthView(PlayerInterface player)
         var ctx = new UiNameTagContext(c, defaultVisible, own, player.ShowNames, defaultVisible, shown, null, null, null);
         over = player.ModNameTag(in ctx);
         return over?.Visible ?? defaultVisible;
+    }
+
+    /// <summary>
+    /// Check the carrier's head for the whole stack. The text anchor sits above the head and can clear a wall that hides the character.
+    /// </summary>
+    bool TagObscured(CharacterSnapshot anchor, Vector3 feet)
+    {
+        if (HiddenInWorld?.Invoke(anchor.Id) == true) return true;
+
+        var target = DrawnHead?.Invoke(anchor.Id) ?? TagAnchor(anchor, feet);
+        var offset = target - player.Eye;
+        float distance = offset.Length();
+        return distance > 0 && player.Obscured((player.Eye, offset / distance), distance, drawn: true, limitToTarget: true);
     }
 
     /// <summary>

@@ -3246,6 +3246,12 @@ msgstr "カーソルを合わせたアイテムの説明に、共通する数値
 msgid "Show names"
 msgstr "名前を表示"
 
+msgid "Hide obscured player tags"
+msgstr "遮られたネームタグを隠す"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "マルチプレイで地形や建物に遮られている他のクランのキャラクターのネームタグとドットを非表示にします。"
+
 msgid "Player tag range"
 msgstr "プレイヤータグ範囲"
 

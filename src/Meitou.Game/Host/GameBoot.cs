@@ -496,6 +496,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         player.ShowTownLimits = config.ShowTownLimits;
         player.WorldMap.SingleplayerMapPins = config.SingleplayerMapPins;
         player.PlayerTagRange = config.PlayerTagRange;
+        player.HideObscuredPlayerTags = config.HideObscuredPlayerTags;
         player.PlayerTagDots = config.PlayerTagDots;
         player.PortraitBar.HighlightIdlePortraits = config.HighlightIdlePortraits;
         player.Floaters = config.Floaters;

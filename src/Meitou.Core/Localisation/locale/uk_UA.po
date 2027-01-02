@@ -3233,6 +3233,12 @@ msgstr "У підказці наведеного предмета показув
 msgid "Show names"
 msgstr "Показувати імена"
 
+msgid "Hide obscured player tags"
+msgstr "Ховати імена за перешкодами"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "У мережевій грі приховує імена й позначки персонажів інших кланів, якщо їх затуляють рельєф або будівлі."
+
 msgid "Player tag range"
 msgstr "Дальність міток гравців"
 

@@ -3541,6 +3541,12 @@ msgstr "Na dica do item sob o cursor, mostra a diferença com sinal em cada linh
 msgid "Show names"
 msgstr "Mostrar nomes"
 
+msgid "Hide obscured player tags"
+msgstr "Ocultar nomes encobertos"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "No multijogador, oculta os nomes e os pontos de outros clãs quando o terreno ou as construções bloqueiam a visão."
+
 msgid "Player tag range"
 msgstr "Alcance dos nomes de jogadores"
 
