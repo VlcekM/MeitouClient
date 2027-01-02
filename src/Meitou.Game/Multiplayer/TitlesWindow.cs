@@ -333,9 +333,14 @@ sealed class TitlesWindow(PlayerInterface player)
     internal CharacterSnapshot? SelectedCarrier() => player.Selected().FirstOrDefault(c => !c.Carrying.IsNone);
 
     /// <summary>
+    /// Formats a daily title rental cost in cats per real day.
+    /// </summary>
+    static string FormatRate(long amount) => Loc.Tr("{1} Cats / real day", Number(amount));
+
+    /// <summary>
     /// Rental rate text for one faction title.
     /// </summary>
-    static string Rate(int badge) => Number(ProgressionView.Rent(badge)) + " " + Loc.Tr("Cats") + " / 24 h";
+    static string Rate(int badge) => FormatRate(ProgressionView.Rent(badge));
 
     /// <summary>
     /// Right-aligned status or price label for one available title row.
@@ -347,7 +352,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (leased) return Deadline(view.Terms.End(badge));
 
         int cost = ProgressionView.Rent(badge) + (badge == ChatBadge.Noble && !view.Noble ? ProgressionView.Charter : 0);
-        string detail = Number(cost) + " " + Loc.Tr("Cats") + " / 24 h";
+        string detail = FormatRate(cost);
         if (badge == ChatBadge.Inquisitor && !view.Cpu)
             detail += "  +  " + Localisation.ShownText.Record(CpuRecord, "CPU Unit");
 
@@ -434,7 +439,7 @@ sealed class TitlesWindow(PlayerInterface player)
         }
 
         int cost = ProgressionView.Rent(badge) + (badge == ChatBadge.Noble && !server.Noble ? ProgressionView.Charter : 0);
-        Confirm(server, Name(badge) + "  ·  " + Number(cost) + " " + Loc.Tr("Cats") + " / 24 h  " + extra, ProjectAction.Wear, badge);
+        Confirm(server, Name(badge) + "  ·  " + FormatRate(cost) + "  " + extra, ProjectAction.Wear, badge);
     }
 
     /// <summary>

@@ -17498,6 +17498,9 @@ msgstr "노예 상인에게 신병 {1}/10명 인계."
 msgid "One-time charter: {1} Cats"
 msgstr "1회성 특허료: {1} 캣"
 
+msgid "{1} Cats / real day"
+msgstr "{1} 캣 / 실제 1일"
+
 msgid "Create channel"
 msgstr "채널 만들기"
 

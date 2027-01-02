@@ -17506,6 +17506,9 @@ msgstr "Entrega {1}/10 reclutas a los Comerciantes de Esclavos."
 msgid "One-time charter: {1} Cats"
 msgstr "Carta única: {1} Cats"
 
+msgid "{1} Cats / real day"
+msgstr "{1} Cats / día real"
+
 msgid "Create channel"
 msgstr "Crear canal"
 

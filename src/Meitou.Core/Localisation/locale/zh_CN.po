@@ -18296,6 +18296,9 @@ msgstr "向奴隶商人交出 {1}/10 名新兵。"
 msgid "One-time charter: {1} Cats"
 msgstr "一次性特许费：{1} 开币"
 
+msgid "{1} Cats / real day"
+msgstr "{1} 开币 / 现实天"
+
 msgid "Create channel"
 msgstr "创建频道"
 

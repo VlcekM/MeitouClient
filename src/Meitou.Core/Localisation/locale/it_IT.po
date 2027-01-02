@@ -17506,6 +17506,9 @@ msgstr "Cedi {1}/10 reclute ai Mercanti di schiavi."
 msgid "One-time charter: {1} Cats"
 msgstr "Patente una tantum: {1} Cats"
 
+msgid "{1} Cats / real day"
+msgstr "{1} Cats / giorno reale"
+
 msgid "Create channel"
 msgstr "Crea canale"
 

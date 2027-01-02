@@ -17506,6 +17506,9 @@ msgstr "{1}/10 Rekruten den Sklavenhändlern überlassen."
 msgid "One-time charter: {1} Cats"
 msgstr "Einmalige Urkunde: {1} Cats"
 
+msgid "{1} Cats / real day"
+msgstr "{1} Cats / echter Tag"
+
 msgid "Create channel"
 msgstr "Kanal erstellen"
 

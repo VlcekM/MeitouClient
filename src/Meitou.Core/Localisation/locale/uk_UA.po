@@ -17502,6 +17502,9 @@ msgstr "Передати {1}/10 рекрутів работорговцям."
 msgid "One-time charter: {1} Cats"
 msgstr "Разова грамота: {1} котів"
 
+msgid "{1} Cats / real day"
+msgstr "{1} котів / реальний день"
+
 msgid "Create channel"
 msgstr "Створити канал"
 

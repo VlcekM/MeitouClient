@@ -2114,18 +2114,18 @@ panel's top bar (in both `MeitouChatPanel` and `FaithfulChatPanel` when `chatTit
 (`TitlesWindow` / `MeitouTitlesWindow`) listing only currently available titles and active-badge controls above the faction unlock requirements
 (distinguishing finished steps from remaining ones). Hovering the badge or name explains the title and name color in either HUD.
 
-`/titles` rents each faction badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
-Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
+`/titles` rents each faction badge for 1 real day (24 real hours) per member and clan. Leaders spend clan funds. Switch freely between paid badges.
+Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one real day at a time
 while present, with no arrears. Badges give no gameplay privileges.
 
-- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, Humans only (Human race group `42900-rebirth.mod`: Greenlander / Scorchlander)
+- Inquisitor (flame, 25,000 cats / real day) requires +50 Holy Nation relations, Humans only (Human race group `42900-rebirth.mod`: Greenlander / Scorchlander)
   with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
   character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
   cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
+- Noble (wing, 50,000 cats / real day) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
   Slave Trader `5288-gamedata.base` with another free clan member present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty
   paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`), and a one-time 250,000 cats charter. Each transfer needs confirmation.
-- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
+- Unbroken (Shek circle, 25,000 cats / real day) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
   character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
   50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked
   individually in `ProgressionView.Proofs`). Delivering High Lord Phoenix alive also pays and satisfies his >50,000 cats Shek bounty.

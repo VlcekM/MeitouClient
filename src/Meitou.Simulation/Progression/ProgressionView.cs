@@ -198,9 +198,9 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     internal static int VendorBonus(int tier) => tier * 10_000;
 
     /// <summary>
-    /// Price for one day in cats.
+    /// Price for one real day (24 real hours) in cats.
     /// </summary>
-    public static int Rent(int badge) => badge == 2 ? 5000 : 2500;
+    public static int Rent(int badge) => badge == 2 ? 50_000 : 25_000;
 
     /// <summary>
     /// One-time fee for a noble charter.

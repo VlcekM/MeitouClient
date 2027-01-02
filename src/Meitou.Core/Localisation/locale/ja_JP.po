@@ -17498,6 +17498,9 @@ msgstr "奴隷商人に仲間を {1}/10 人引き渡す。"
 msgid "One-time charter: {1} Cats"
 msgstr "初回特許料：{1} キャット"
 
+msgid "{1} Cats / real day"
+msgstr "{1} キャット / 現実の1日"
+
 msgid "Create channel"
 msgstr "チャンネルを作成"
 
