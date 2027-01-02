@@ -470,8 +470,13 @@ public sealed class SightMap
         world.ParallelFor(jobs, World.ParallelFromJobs, _placeBlock ??= PlaceBlock);
         PlaceCarried(world);
         RefreshSites(world);
-        CollectCarriedLights(world);
-        ResolveCarriedFloors(world);
+        _carried.Clear();
+        if (Daylight <= LitDaylight)
+        {
+            CollectCarriedLights(world);
+            ResolveCarriedFloors(world);
+        }
+
         SampleLights(world, jobs);
     }
 
@@ -513,7 +518,7 @@ public sealed class SightMap
     /// </summary>
     void ResolveCarriedFloors(World world)
     {
-        if (_carried.Count == 0 || Daylight > LitDaylight) return;
+        if (_carried.Count == 0) return;
 
         _lanternRooms.Clear();
         foreach (var (owner, _, _) in _carried)
@@ -539,11 +544,31 @@ public sealed class SightMap
     /// </summary>
     void SampleLights(World world, int jobs)
     {
+        if (Daylight == 1)
+        {
+            FullDaylight(world.Characters);
+            return;
+        }
+
         if (_brightestOf.Length < jobs) _brightestOf = new float[jobs];
 
         world.ParallelFor(jobs, World.ParallelFromJobs, _lightBlock ??= LightBlock);
         _brightest = 0;
         for (int job = 0; job < jobs; job++) _brightest = MathF.Max(_brightest, _brightestOf[job]);
+    }
+
+    /// <summary>
+    /// At full daylight the bare, sampled and empty-slot values are all 1. Only living players consume their requests
+    /// (<see cref="SampleLight"/>). NPC requests wait for the daylight to fall below <see cref="NpcDaylight"/>.
+    /// </summary>
+    void FullDaylight(CharacterTable table)
+    {
+        _light.AsSpan(0, _count).Fill(1);
+        var alive = table.PreviousAlive;
+        _brightest = alive.ContainsAnyExcept((byte)0) ? 1 : 0;
+
+        foreach (int slot in table.Slots(ColdColumn.Player))
+            if (alive[slot] != 0) _wanted[slot] = false;
     }
 
     /// <summary>
@@ -701,7 +726,6 @@ public sealed class SightMap
     {
         var table = world.Characters;
         var prev = table.Previous;
-        _carried.Clear();
         foreach (int s in table.Slots(ColdColumn.CarriedLight))
         {
             if (s >= _count) break;

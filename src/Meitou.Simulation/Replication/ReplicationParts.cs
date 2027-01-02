@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -632,23 +633,36 @@ public sealed class ReplicationParts
 
         var sleepers = new Dictionary<int, List<CharacterSnapshot>>();
         var owners = new List<int>();
-        for (int slot = 0; slot < _bySlot.Length; slot++)
+        int slots = Math.Min(_bySlot.Length, _world.Characters.HighWater);
+        for (int start = 0; start < slots; start += ColumnBits.Word)
         {
-            if (!_world.MayBeDowned(slot) || Character(slot) is not { } sleeper || !_world.IsDownedNpc(slot)) continue;
-
-            // Each sleeper is visited once, so duplicate owners can only repeat the last slot of a faction's list.
-            owners.Clear();
-            _world.BuildingOwnersAt(sleeper.Position, owners);
-            foreach (int owner in owners)
+            ulong candidates = _world.DownedCandidates(start, Math.Min(ColumnBits.Word, slots - start));
+            for (; candidates != 0; candidates &= candidates - 1)
             {
-                if (owner == sleeper.Faction) continue;
-                if (!sleepers.TryGetValue(owner, out var list)) sleepers[owner] = list = [];
+                int slot = start + BitOperations.TrailingZeroCount(candidates);
+                if (Character(slot) is not { } sleeper || !_world.IsDownedNpc(slot)) continue;
 
-                if (list.Count == 0 || list[^1] != sleeper) list.Add(sleeper);
+                AddSleeper(sleepers, owners, sleeper);
             }
         }
 
         return _sleepersIn = sleepers;
+    }
+
+    /// <summary>
+    /// Each sleeper is visited once, so duplicate owners can only repeat the last slot of a faction's list.
+    /// </summary>
+    void AddSleeper(Dictionary<int, List<CharacterSnapshot>> sleepers, List<int> owners, CharacterSnapshot sleeper)
+    {
+        owners.Clear();
+        _world.BuildingOwnersAt(sleeper.Position, owners);
+        foreach (int owner in owners)
+        {
+            if (owner == sleeper.Faction) continue;
+            if (!sleepers.TryGetValue(owner, out var list)) sleepers[owner] = list = [];
+
+            if (list.Count == 0 || list[^1] != sleeper) list.Add(sleeper);
+        }
     }
 
     /// <summary>

@@ -112,17 +112,14 @@ static class ColumnBits
     }
 
     /// <summary>
-    /// The first slot from <paramref name="from"/> on whose byte in <paramref name="column"/> is non-zero; the column's length when there is none.
+    /// The first non-zero slot from <paramref name="from"/> or the column length. Decision starts often ask for just a few bytes between rows.
     /// </summary>
     public static int NextNonZero(ReadOnlySpan<byte> column, int from)
     {
-        for (int at = from; at < column.Length; at += Word)
-        {
-            ulong bits = NonZero(column.Slice(at, Math.Min(Word, column.Length - at)));
-            if (bits != 0) return at + BitOperations.TrailingZeroCount(bits);
-        }
+        if (from >= column.Length) return column.Length;
 
-        return column.Length;
+        int next = column[from..].IndexOfAnyExcept((byte)0);
+        return next < 0 ? column.Length : from + next;
     }
 
     /// <summary>

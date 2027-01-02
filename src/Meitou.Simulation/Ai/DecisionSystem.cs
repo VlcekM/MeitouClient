@@ -473,9 +473,9 @@ public sealed class DecisionSystem
     /// </summary>
     ChooserRow?[] _rows = [];
     /// <summary>
-    /// Whether this tick's look made any row (the pass for characters without a mind runs only then).
+    /// The rows made by the serial look, in ascending slot order like the awake list. Stable through the parallel thinks and serial starts.
     /// </summary>
-    bool _anyRow;
+    readonly List<int> _rowSlots = [];
     /// <summary>
     /// The trace lines of the character being looked at (kept only while <see cref="Tracing"/> is on).
     /// </summary>
@@ -515,7 +515,7 @@ public sealed class DecisionSystem
     /// <summary>
     /// Whether this tick's look made any row.
     /// </summary>
-    internal bool AnyRow => _anyRow;
+    internal bool AnyRow => _rowSlots.Count != 0;
 
     /// <summary>
     /// This tick's look of the character at <paramref name="slot"/>; null when the look made none (its chooser is not due, or no source concerns
@@ -545,7 +545,7 @@ public sealed class DecisionSystem
         var table = world.Characters;
         if (_rows.Length < table.HighWater) Array.Resize(ref _rows, Math.Max(table.HighWater, _rows.Length * 2));
 
-        _anyRow = false;
+        _rowSlots.Clear();
         int every = world.Every(_thinkEvery);
         bool round = world.Settings.Server is not null;
         BeginMedicChecks(world);
@@ -625,7 +625,7 @@ public sealed class DecisionSystem
         row.Reset(world.Tick, _sources.Count);
         row.Id = world.Characters.IdOf(i);
         row.Due = true;
-        _anyRow = true;
+        _rowSlots.Add(i);
         cold.Replan = false;
         if (InventoryPause.WaitOver(world, cold)) cold.JobsWaitUntil = 0;
         LookAt(world, i, cold, row, asked);
@@ -915,11 +915,16 @@ public sealed class DecisionSystem
     /// </summary>
     internal void ThinkWithoutMind(World world, Partition part)
     {
-        if (!_anyRow) return;
+        if (!AnyRow) return;
 
         var table = world.Characters;
-        for (int i = part.Start; i < part.End; i++)
+        int first = _rowSlots.BinarySearch(part.Start);
+        if (first < 0) first = ~first;
+
+        for (int k = first; k < _rowSlots.Count; k++)
         {
+            int i = _rowSlots[k];
+            if (i >= part.End) break;
             if (RowOf(world, i) is not { Due: true, Thought: false } row || table.Cold(i) is not { } cold) continue;
 
             row.Thought = true;
@@ -974,10 +979,18 @@ public sealed class DecisionSystem
     void StartPicks(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        int nextRow = 0;
+        for (int from = 0; from < table.HighWater;)
         {
-            // A previous pick can give an order to a later slot. Read the current byte at the point that slot would start.
-            if (table.ColumnOf(ColdColumn.Order)[i] == 0 && RowOf(world, i) is not { Thought: true }) continue;
+            // Read only as far as the next row. Starting it can give an order to any later slot, including one without a row.
+            int limit = nextRow < _rowSlots.Count ? Math.Min(_rowSlots[nextRow], table.HighWater) : table.HighWater;
+            var orders = table.ColumnOf(ColdColumn.Order);
+            int i = ColumnBits.NextNonZero(orders[..limit], from);
+            if (i == table.HighWater) break;
+
+            from = i + 1;
+            if (i == limit) nextRow++;
+            if (orders[i] == 0 && RowOf(world, i) is not { Thought: true }) continue;
             if (!table.Next[i].Alive || !world.Steps(i) || table.Cold(i) is not { } cold) continue;
             if (Decides(cold) && cold.OrderWins) Hold(world, i);   // made a player character while its order held it
 

@@ -600,6 +600,8 @@ operators in slot order. Chairs and haul sources use `MachineRegistry.Seats` and
 remembering the first blocked by storage space, and skips absent ground records.
 
 The look runs in slot order. Popping orders, ending stumbles and changing assignments can affect what the next character sees.
+The ladder and starts use the slots for which this look made rows. Starts also check the live order column up to the next row,
+so an earlier start can still give an order to a later slot without a row.
 `FollowDefence.Due` reads the followed character. Job sources retain picks until the next check, `ProductionSystem.Site` can create sites,
 and mod jobs and filters can run during a check. `ProductionSystem.Blocked` depends on the worker's inventory, faction, side, haul reach,
 position, arms, operator place and furniture node. Storage hooks receive the worker's ID. Each worker therefore checks the machine separately.
@@ -709,7 +711,8 @@ The schedule's per-slot gathers run on the workers, 512 slots a job, each readin
 tiers and steps (the jobs' counts summed), the dormant marks, and the sight map's places and lights (the brightest light is the largest of the jobs'). What one
 character takes from another stays serial between the sight map's two passes: a carried body's place, and the floors of the carried lights' owners, which a lit
 character in the same room asks for; the first asker in slot order works them out before the light pass (`SightMap.ResolveCarriedFloors`), as the serial pass did.
-A light sample reads the character's cold record only once its light request is raised.
+A light sample reads the character's cold record only once its light request is raised. **Observed** in `SightMap.FullDaylight`.
+At full daylight all slots get 1. Living players consume their requests and NPCs keep theirs until the daylight falls below their threshold.
 SlowWorld systems run serially in system order; inside one, a pass over independent items may fan out on the workers (`World.ParallelFor`) when
 each item only reads shared state and writes its own entry, and everything order-dependent (budgets, registries, events, RNG keys, physics
 bodies) stays in a serial pass in the original order. So far: the roaming stand-ins ([population](#population)) and the ragdoll

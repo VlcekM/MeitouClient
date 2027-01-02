@@ -1911,14 +1911,12 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Whether the character in <paramref name="slot"/> can be one <see cref="IsDownedNpc"/> is true for, by the slots' columns alone: out, in a
-    /// bed or resting.
+    /// Candidates for <see cref="IsDownedNpc"/> from up to one word of slots. A set bit marks a character out, in bed or resting.
     /// </summary>
-    internal bool MayBeDowned(int slot) =>
-        slot < Characters.HighWater
-        && ((Characters.ColumnOf(ColdColumn.Posture)[slot] & (byte)PostureBits.Unconscious) != 0
-            || Characters.ColumnOf(ColdColumn.Held)[slot] == (byte)Locks.HeldState.Bed
-            || Characters.NextTaskColumn[slot] == (byte)CharacterTask.Rest);
+    internal ulong DownedCandidates(int start, int count) =>
+        ColumnBits.AnyBit(Characters.ColumnOf(ColdColumn.Posture).Slice(start, count), (byte)PostureBits.Unconscious)
+        | ColumnBits.Equal(Characters.ColumnOf(ColdColumn.Held).Slice(start, count), (byte)Locks.HeldState.Bed)
+        | ColumnBits.Equal(Characters.NextTaskColumn.Slice(start, count), (byte)CharacterTask.Rest);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> is an NPC asleep or unconscious: the ones <see cref="CharacterSnapshot.InPlayerBuilding"/>
