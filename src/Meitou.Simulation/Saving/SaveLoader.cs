@@ -338,6 +338,7 @@ public static class SaveLoader
         world.Fixtures.SavedPlayer = save.PlayerFaction?.Id;
         world.Fixtures.SavedSpots = HeldSave.BuildingSpots(save);
         world.Fixtures.SavedPieces = new SavedPieces(save);
+        world.ItemSlots.SavedPlaces = new SavedPlaces(save.Zones.Values);
         world.Fixtures.Items = data.Items;
         var instanceOf = new Dictionary<FcsRecord, string>(ReferenceEqualityComparer.Instance);
         foreach (var (instance, record) in buildingStates) instanceOf[record] = instance;
@@ -388,8 +389,7 @@ public static class SaveLoader
 
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
-        if (GroundItemSave.Load(save, world, data.Items,
-            id => data.FactionIndex(id) is var f and >= 0 && !data.FactionRecord(f).NotReal ? f : -1, context) is > 0 and var lost)
+        if (GroundItemSave.Load(save, world, data.Items, id => GroundItemSave.OwningFaction(data, id), context) is > 0 and var lost)
             loaded.Notes.Add($"{lost} loose items name records this game does not have; they stay in the zone files.");
     }
 

@@ -67,6 +67,8 @@ public sealed class InteriorSave
     /// </summary>
     public void Write(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, ulong seed)
     {
+        FurnishSlots(game, world, data, buildings, seed);
+
         var waiting = PassedThrough(game, world);
         var cages = Pieces(data, OccupiedCages(world, waiting));
         var houses = cages
@@ -77,9 +79,7 @@ public sealed class InteriorSave
             .ToList();
         if (houses.Count == 0) return;
 
-        string? player = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
-        foreach (var b in houses)
-            if (buildings.TryGetValue(b.Key, out var house) && CanFurnish(world, b, house, player)) Furnish(game, world, data.Db, b, house, seed);
+        FurnishAll(game, world, data, houses, buildings, seed);
 
         if (cages.Count == 0) return;
 
@@ -245,7 +245,33 @@ public sealed class InteriorSave
         state.Id = number;
         state.StringId = BuildingRegistry.IdOf(number, zone.Coordinate);
         state.Floats["respawn time"] = site.House.Floats.GetValueOrDefault(Items.ItemSlots.DueKey + slot.Id[(slot.Id.LastIndexOf('/') + 1)..]);
-        Add(site, new FcsInstance { Id = id, Target = slot.GroupId, Position = GroupPosition(site.World, slot), Rotation = slot.Rotation }, state);
+        Add(site, new FcsInstance { Id = id, Target = slot.GroupId, Position = GroupPosition(site.World, slot.Position), Rotation = slot.Rotation }, state);
+    }
+
+    /// <summary>
+    /// Writes the interior of each house whose slots for loose items are registered: the original fills the places of an interior it makes again with
+    /// new items, so the ones lying there would lie twice and those taken would come back (<see cref="PlacedItemSave"/>).
+    /// </summary>
+    void FurnishSlots(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, ulong seed)
+    {
+        var keys = world.ItemSlots.ByBuilding(world).Select(h => h.Key).ToHashSet(StringComparer.Ordinal);
+        if (keys.Count == 0) return;
+
+        var houses = data.Sites
+            .SelectMany(s => s.Buildings)
+            .Where(b => keys.Contains(b.Key));
+        FurnishAll(game, world, data, houses, buildings, seed);
+    }
+
+    /// <summary>
+    /// Writes the interiors of <paramref name="houses"/>, those that <see cref="CanFurnish"/> lets.
+    /// </summary>
+    void FurnishAll(SaveGame game, World world, PopulationData data, IEnumerable<TownBuilding> houses, Dictionary<string, FcsRecord> buildings,
+        ulong seed)
+    {
+        string? player = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
+        foreach (var b in houses)
+            if (buildings.TryGetValue(b.Key, out var house) && CanFurnish(world, b, house, player)) Furnish(game, world, data.Db, b, house, seed);
     }
 
     /// <summary>
@@ -253,11 +279,13 @@ public sealed class InteriorSave
     /// (<see cref="IWalkability.BuildingGround"/>), which the original adds again when it makes the group (docs/formats/save.md "Zone files"). A
     /// furniture entry keeps its world height.
     /// </summary>
-    public static Vector3 GroupPosition(World world, TownItemSlot slot)
-    {
-        var at = slot.Position;
-        return at with { Y = at.Y - world.Walkability.BuildingGround(at.X, at.Z) };
-    }
+    internal static Vector3 GroupPosition(World world, Vector3 at) =>
+        at with { Y = at.Y - world.Walkability.BuildingGround(at.X, at.Z) };
+
+    /// <summary>
+    /// <see cref="GroupPosition(World, Vector3)"/> of a slot.
+    /// </summary>
+    public static Vector3 GroupPosition(World world, TownItemSlot slot) => GroupPosition(world, slot.Position);
 
     /// <summary>
     /// Lists an entry with its state record.

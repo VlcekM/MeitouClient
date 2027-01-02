@@ -520,7 +520,14 @@ town the original asks its default town, or for a building with an `interior` th
   (a null residents handle or an empty platoon, e.g. unoccupied for-sale houses in The Hub), `setOwner` is skipped and the loose item stays ownerless
   (matching containers' `Item::notifyTheftFrom`). Meitou (`ItemSlots.ItemOwner`) mirrors this via `CrimeSystem.ResidentMark`. A picked BLUEPRINT or MAP_ITEM record is also taken out of the group's pool (`FUN_140969100` from `FUN_1409540d0`), the session's shared table for the group and owner faction, which the slot keeps ([list cache](economy.md#building-shops-observed-decompile); Meitou `ItemSlots`, `VendorTables`).
 - The faction's weighted grade (5/20/40/60/80/95, `FUN_140952320`) is the 6th argument of the item factory for every pick but a WEAPON (**Verified**): it becomes the level of ARMOUR, CROSSBOW and LIMB_REPLACEMENT.
-- Saved per group (in its generated interior): `base data sid`, `floornum`, `isInsideBuilding` handle, `is inside building`, `respawn time`, then its item.
+- Saved per group (in its generated interior): `base data sid`, `floornum`, `isInsideBuilding` handle, `is inside building`, `respawn time`, then its item
+  ([layout](../formats/save.md#zone-files)). **Observed** (1.0.65 live, a town loaded, its houses entered, saved and loaded again):
+  - A group fills when a player's character is inside its house: 0 of 431 after the load, all 24 of a shop within 3 s of entering it. An unfilled one is saved with
+    `respawn time` 0 and no item.
+  - A filled one keeps its item in its own record; the item is in no `1-itemlist`, and lies in the same place after a load, once.
+  - An item taken leaves `respawn time` at the absolute hour the next one comes (34.78 taken, 77.77 saved), and the place stays empty after a load. An item a character
+    drops in the house is an entry of `1-itemlist`.
+  - Items listed in `1-itemlist` at a group's place do not count as its item: the group fills beside them.
 
 Meitou: [ground items](../simulation.md#items-and-eating).
 

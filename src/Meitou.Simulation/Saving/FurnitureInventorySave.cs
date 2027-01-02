@@ -171,6 +171,7 @@ public static class FurnitureInventorySave
 
                 if (Hand.Read(state, "handle") is { IsNull: false } hand) gone.Add((hand.C, hand.I));
                 MachineSave.WriteInventory(zone.File, zone.Coordinate, instance, null, []);
+                SaveGroundItems.RemovePlaced(zone.File, [state]);
                 zone.File.Records.Remove(state);
                 list.Instances.Remove(instance);
             }
