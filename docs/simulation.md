@@ -4284,6 +4284,15 @@ loose-item slots and trader shops respawn by themselves and are not touched.
     gone is filled from their template (`LostShopTemplate`).
   - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
     "Refills in:" with the in-game time left (`(in-game)`) and "Items left inside are removed." (`PointerView.AddPointerRefill`).
+  - **Guarded labs** (`--guard-lab-loot`, `guardLabLoot` in [`meitou.server.json`](dedicated-server.md#server-config), off by default;
+    `Population/LabLootGuard`): while `--loot-respawn` is on, due container refills at Ancient Labs (`51398-rebirth.mod`, squad
+    `51397-rebirth.mod`), Swamped Lab (`51383-rebirth.mod`, squad `51399-rebirth.mod`) and Infested Lab (`51400-rebirth.mod`, squad
+    `51401-rebirth.mod`; **Verified** in `rebirth.mod`) wait until the site is loaded with no player character within the site radius or
+    300 units of the building (keeping the refill clock running and saved across unloads and restarts), then restore any missing non-unique
+    spider defenders (`Robot Guard Spider`, `Small Spider`, `Spider` races) from the original resident plan into the existing living squad
+    (counting conscious and unconscious spiders) or one recreated squad after a wipe before refilling containers. If defenders cannot be
+    restored (pending platoon, another household occupying the home, or spawn failure), the refill defers; ownership changes, destroyed
+    buildings and world-state overrides are respected.
 - A refill destroys the [lost blueprint recovery](game/loot-recovery.md#recovery)'s tracked copies in the cleared containers as a shop fill
   does, and its own blueprints are not tracked.
 - Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).

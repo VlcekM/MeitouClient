@@ -18590,3 +18590,9 @@ msgstr "Поточний дисплей не підтримує вивід HDR."
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "Яскравість білого, у нітах. Автоматично відповідає білому кольору macOS."
+
+msgid "Guard lab loot"
+msgstr "Охорона здобичі в лабораторіях"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "Чекати відходу гравців і відновлювати павуків-захисників лабораторії перед повторним наповненням контейнерів."

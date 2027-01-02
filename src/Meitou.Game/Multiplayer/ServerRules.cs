@@ -275,6 +275,9 @@ static class ServerRules
         Hours("--loot-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Loot respawn"),
             Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never)."))
             with { Category = ServerRuleCategory.World, BaseGame = "0" },
+        Switch("--guard-lab-loot", ServerRuleScope.Both, Loc.Mark("Guard lab loot"),
+            Loc.Mark("Wait for players to leave and restore lab spider defenders before refilling lab containers."))
+            with { Category = ServerRuleCategory.World, BaseGame = "" },
         Hours("--unique-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Unique item respawn"),
             Loc.Mark("A town's artifacts and special items are put back after this many game hours (0: never)."))
             with { Category = ServerRuleCategory.World, BaseGame = "0" },

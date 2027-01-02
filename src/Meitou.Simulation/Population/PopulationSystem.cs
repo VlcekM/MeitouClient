@@ -170,6 +170,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly CampLootRespawn _campLoot;
     /// <summary>
+    /// Dedicated server rule tying guarded lab container refills to spider defender restoration (<see cref="World.GuardLabLoot"/>).
+    /// </summary>
+    readonly LabLootGuard _labLootGuard;
+    /// <summary>
     /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
     /// </summary>
     readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
@@ -338,6 +342,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _recovery = new NpcRecovery(this, data);
         _replenishment = new TownReplenishment(this, data, _vendors, _bosses);
         _campLoot = new CampLootRespawn(this);
+        _labLootGuard = new LabLootGuard(this, data, _bosses);
         if (!this._settings.Background) return;
         _work = [];
         _worker = new Thread(BuildPopulation) { IsBackground = true, Name = "Meitou.Sim population" };

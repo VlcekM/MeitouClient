@@ -18594,3 +18594,9 @@ msgstr "Lo schermo attuale non supporta l'uscita HDR."
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "Luminosità del bianco, in nit. Automatico segue il bianco di macOS."
+
+msgid "Guard lab loot"
+msgstr "Proteggi bottino dei laboratori"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "Attendi che i giocatori lascino il sito e ripristina i ragni difensori prima di riempire i contenitori dei laboratori."

@@ -18586,3 +18586,9 @@ msgstr "現在のディスプレイは HDR 出力に対応していません。"
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "白の明るさ（ニト）。自動は macOS の白に合わせます。"
+
+msgid "Guard lab loot"
+msgstr "研究所の戦利品を守護"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "プレイヤーが現場を離れるのを待ち、研究所の防衛クモを復活させてからコンテナを再補充する。"

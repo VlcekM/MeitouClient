@@ -18602,3 +18602,9 @@ msgstr "Текущий дисплей не поддерживает вывод H
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "Яркость белого в нитах. «Автоматически» совпадает с белым цветом macOS."
+
+msgid "Guard lab loot"
+msgstr "Охрана добычи в лабораториях"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "Ждать ухода игроков и восстанавливать пауков-защитников лаборатории перед повторным наполнением контейнеров."

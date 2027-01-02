@@ -18586,3 +18586,9 @@ msgstr "현재 디스플레이는 HDR 출력을 지원하지 않습니다."
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "흰색 밝기(니트). 자동은 macOS 흰색에 맞춥니다."
+
+msgid "Guard lab loot"
+msgstr "연구소 전리품 수호"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "플레이어가 현장을 떠날 때까지 기다렸다가 연구소의 방어 거미를 복원한 뒤 보관함을 다시 채웁니다."

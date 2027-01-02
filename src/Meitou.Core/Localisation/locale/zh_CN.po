@@ -19168,3 +19168,9 @@ msgstr "当前显示器不支持 HDR 输出。"
 
 msgid "Brightness of white, in nits. Automatic matches macOS white."
 msgstr "白色的亮度，单位为尼特。自动则与 macOS 白色一致。"
+
+msgid "Guard lab loot"
+msgstr "守护实验室战利品"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "等待玩家离开现场并恢复实验室蜘蛛守卫后，再重新填充实验室容器。"

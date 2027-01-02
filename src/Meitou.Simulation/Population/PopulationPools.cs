@@ -882,6 +882,12 @@ public sealed partial class PopulationSystem
     internal bool TownLoaded(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length && _states[siteIndex].Status == SiteStatus.Loaded;
 
     /// <summary>
+    /// Prepares a due home refill (<see cref="LabLootGuard.PrepareRefill"/>): with <see cref="World.GuardLabLoot"/> on, guarded labs wait until
+    /// all players leave the site and restore missing non-unique spider defenders before exposing fresh container stock.
+    /// </summary>
+    internal bool PrepareLabLootRefill(World world, int siteIndex, TownBuilding home) => _labLootGuard.PrepareRefill(world, siteIndex, home);
+
+    /// <summary>
     /// Squad ids currently registered on loaded town <paramref name="siteIndex"/>.
     /// </summary>
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];

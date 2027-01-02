@@ -312,6 +312,12 @@ sealed class GameOptions
     public float LootRespawn { get; set; }
 
     /// <summary>
+    /// Wait for players to leave and restore missing lab spider defenders before refilling lab containers (<c>--guard-lab-loot</c>, with
+    /// <c>--server --loot-respawn</c>; <see cref="Simulation.ServerScaling.GuardLabLoot"/>); off by default.
+    /// </summary>
+    public bool GuardLabLoot { get; set; }
+
+    /// <summary>
     /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
     /// (<c>--unique-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.UniqueRespawnHours"/>); 0: never.
     /// </summary>
@@ -1303,6 +1309,7 @@ sealed class GameOptions
           --relocate-nests           with --server: try a new location in the same zone on nest respawn (default off)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
+          --guard-lab-loot           with --server --loot-respawn: wait for players to leave and restore missing lab spider defenders before refilling lab containers (default off)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
           --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
@@ -1898,6 +1905,9 @@ sealed class GameOptions
                 break;
             case "--loot-respawn":
                 g.LootRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--guard-lab-loot":
+                g.GuardLabLoot = true;
                 break;
             case "--unique-respawn":
                 g.UniqueRespawn = ParseRespawnHours(Next(), a);
@@ -2538,6 +2548,7 @@ sealed class GameOptions
             NestRespawnHours = NestRespawn,
             RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
+            GuardLabLoot = GuardLabLoot,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnOverride = BarRecruitRespawn,
             BarRecruitDespawnOverride = BarRecruitDespawn,

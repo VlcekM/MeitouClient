@@ -60,7 +60,7 @@ static class ServerConfigFile
         ("--town-property-upkeep", true), ("--outpost-upkeep", true), ("--offline-upkeep", false), ("--town-house-buyback", true),
         ("--no-offline-rent", false), ("--rent-grace-hours", true), ("--real-day-billing", false),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--vendor-leash", true), ("--boss-guards", true),
-        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true),
+        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true), ("--guard-lab-loot", false),
         ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--bar-recruit-despawn", true), ("--npc-redress", true), ("--boss-regear", true),
         ("--town-guard-respawn", true),
         ("--police-respawn", true),

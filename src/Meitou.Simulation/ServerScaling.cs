@@ -471,6 +471,12 @@ public sealed record ServerScaling
     public float LootRespawnHours { get; init; }
 
     /// <summary>
+    /// Tie guarded lab container refills to restoring missing non-unique spider defenders once all players leave the site
+    /// (<c>--guard-lab-loot</c>; docs/simulation.md "Loot respawn"). Off by default; inactive when <see cref="LootRespawnHours"/> is 0.
+    /// </summary>
+    public bool GuardLabLoot { get; init; }
+
+    /// <summary>
     /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
     /// (<c>--unique-respawn</c>; docs/simulation.md "Unique respawn"); 0, the default: never, as in the game. From 0 to
     /// <see cref="MaxRespawnHours"/>.

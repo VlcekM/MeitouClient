@@ -933,6 +933,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float LootRespawnHours => Settings.Server?.LootRespawnHours ?? 0;
     /// <summary>
+    /// Whether guarded labs wait for players to leave and restore missing spider defenders before refilling containers
+    /// (<c>--guard-lab-loot</c>, Meitou, off by default; docs/simulation.md "Loot respawn").
+    /// </summary>
+    public bool GuardLabLoot => Settings.Server?.GuardLabLoot == true;
+    /// <summary>
     /// The server's unique respawn (<c>--unique-respawn</c>, Meitou, off by default; docs/simulation.md "Unique respawn"): a town's artifacts
     /// and its homes' special items that are gone from its containers are put back this many game hours after one was first missed
     /// (<see cref="Trading.UniqueRespawn"/>); 0: never, as in the game.
