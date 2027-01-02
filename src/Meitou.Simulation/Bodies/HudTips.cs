@@ -286,7 +286,7 @@ static class HudTips
         StatsEnumerated.Dodge => EffectiveDodge(p),
         StatsEnumerated.Toughness => p.Stats.ScaledToughness,
         StatsEnumerated.Athletics => p.Stored(stat) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors) * (p.Fighter?.AthleticsFactor ?? 1),
-        StatsEnumerated.Stealth => p.Stored(stat) * (p.Fighter?.StealthMult ?? 1) * p.Med.LegItemFactor(stat),
+        StatsEnumerated.Stealth => Orders.Stealth(p.Cold) * 100,   // the sneaking panel's line, with the load and the injuries
         _ => (p.Stored(stat) + CombatSystem.GearBonus(p.Cold, stat)) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors),
     };
 
