@@ -3,6 +3,22 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.36.0
+
+### Servers and mods
+
+- Added **Direct Connect** to the Servers tab. Enter a host, address or invite link to join an unlisted server. The launcher remembers the last address.
+- Kept chat channels, ignored players and voice mutes when joining the same server by name, gateway or direct IP.
+- Added **Clear cache** for multiplayer mod downloads. Installed mods and Steam subscriptions stay intact.
+- Moving the data folder without caches now skips multiplayer mod downloads too.
+- Removed the recommendation for SavageBulldog's Nitoryu port. The launcher still recommends dxseba's port.
+
+### Settings
+
+- Resetting graphics now keeps the default preset on the next launch.
+- Graphics fields display translated units and accept both translated and English units (#4683).
+- Corrected 36 German settings descriptions.
+
 ## v1.35.0
 
 - Allowed the launcher to start on Windows without the Visual C++ runtime installed (#4657).
