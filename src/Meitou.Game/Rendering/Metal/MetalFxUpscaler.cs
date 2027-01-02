@@ -29,7 +29,12 @@ public sealed class MetalFxUpscaler : IUpscaler
     /// </summary>
     int _inputWidth, _inputHeight, _outputWidth, _outputHeight;
     /// <summary>
-    /// Set when the scaler could not be made or encoded: every later dispatch returns false (TAA takes over).
+    /// Last resolution pair refused by the ratio guard or <c>NewTemporalScaler</c>, so an oversized offscreen capture falls back to TAA without
+    /// permanently disabling MetalFX or spamming logs.
+    /// </summary>
+    (int InW, int InH, int OutW, int OutH) _rejectedSize;
+    /// <summary>
+    /// Set when the scaler throws during creation or encoding: every later dispatch returns false (TAA takes over).
     /// </summary>
     bool _failed;
 
@@ -107,29 +112,34 @@ public sealed class MetalFxUpscaler : IUpscaler
     }
 
     /// <summary>
+    /// Whether the upscale ratio exceeds the 2.6× ceiling (below 0.40 render scale, where 0.33 / 3× crashed before the first frame on M1 Pro).
+    /// </summary>
+    internal static bool ExceedsScaleRatio(int width, int height, int displayWidth, int displayHeight) =>
+        displayWidth * 10L > width * 26L || displayHeight * 10L > height * 26L;
+
+    /// <summary>
     /// Makes the scaler for the sizes when it has none or another size (the old one deleted after the frame ring); false when the scale is below 0.40
     /// or MetalFX fails.
     /// </summary>
     bool EnsureScaler(int width, int height, int displayWidth, int displayHeight)
     {
+        var requested = (width, height, displayWidth, displayHeight);
+
         // 0.40 (2.5x) is the lowest stable tier on this device; 0.33 (3x) crashed before the first frame.
         // The GameHost clamps saved/CLI MetalFX scales, so this is a last-resort guard for a hand-edited config.
-        if (displayWidth * 10L > width * 26L || displayHeight * 10L > height * 26L)
+        if (ExceedsScaleRatio(width, height, displayWidth, displayHeight))
         {
-            Console.WriteLine($"metal     MetalFX refuses {width}x{height} -> {displayWidth}x{displayHeight} (below 0.40); using TAA");
-            _failed = true;
+            if (_rejectedSize != requested)
+            {
+                Console.WriteLine($"metal     MetalFX refuses {width}x{height} -> {displayWidth}x{displayHeight} (below 0.40); using TAA");
+                _rejectedSize = requested;
+            }
             return false;
         }
+        if (_rejectedSize == requested) return false;
         if (_scaler.NativePtr != IntPtr.Zero && _inputWidth == width && _inputHeight == height &&
             _outputWidth == displayWidth && _outputHeight == displayHeight) return true;
 
-        // A resize replaces the scaler while the previous frame ring may still name it. Disposing it here can
-        // fault the GPU and make every following submission fail; hold it until the ring has passed.
-        if (_scaler.NativePtr != IntPtr.Zero)
-        {
-            var previous = _scaler;
-            _ctx.DeferDelete(() => previous.Dispose());
-        }
         var d = new MTLFXTemporalScalerDescriptor
         {
             InputWidth = (ulong)width,
@@ -147,9 +157,10 @@ public sealed class MetalFxUpscaler : IUpscaler
             d.ReactiveMaskTextureFormat = MTLPixelFormat.R32Float;
         }
 
+        MTLFXTemporalScaler created;
         try
         {
-            _scaler = d.NewTemporalScaler(_ctx.Device);
+            created = d.NewTemporalScaler(_ctx.Device);
         }
         catch (Exception e)
         {
@@ -157,12 +168,23 @@ public sealed class MetalFxUpscaler : IUpscaler
             _failed = true;
             return false;
         }
-        if (_scaler.NativePtr == IntPtr.Zero)
+        if (created.NativePtr == IntPtr.Zero)
         {
-            Console.WriteLine("metal     MetalFX is unavailable on this device");
-            _failed = true;
+            Console.WriteLine($"metal     MetalFX is unavailable for {width}x{height} -> {displayWidth}x{displayHeight}; using TAA");
+            _rejectedSize = requested;
             return false;
         }
+
+        // A resize replaces the scaler while the previous frame ring may still name it. Disposing it here can
+        // fault the GPU and make every following submission fail; hold it until the ring has passed.
+        if (_scaler.NativePtr != IntPtr.Zero)
+        {
+            var previous = _scaler;
+            _ctx.DeferDelete(() => previous.Dispose());
+        }
+
+        _scaler = created;
+        _rejectedSize = default;
 
         // The content region is the whole render target (no letterboxing); MetalFX otherwise leaves its content
         // scale at the descriptor's 0-sized default on the larger upscale ratios.

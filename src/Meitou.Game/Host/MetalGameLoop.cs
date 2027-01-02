@@ -2954,17 +2954,145 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's is cut to its
-    /// frame (<see cref="PhotoMode.Cropped"/>). Its Picture size is not drawn larger on Metal: the frame as drawn is saved.
+    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's uses
+    /// <see cref="SavePhoto"/> (drawing larger when Picture size scales above the window and cropping to the photo frame).
     /// </summary>
     (int Width, int Height) SaveControlPicture(GpuTexture picture, string file)
     {
+        if (_photo is { Saving: true })
+            return SavePhoto(file, new Vector2D<int>(picture.Desc.Width, picture.Desc.Height), picture);
+
         var pixels = OpaquePixels(_ctx, picture);
-        var (kept, width, height) = _photo is { Saving: true } photo
-            ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
-            : (pixels, picture.Desc.Width, picture.Desc.Height);
-        GameScreenshots.WritePng(file, width, height, kept);
-        return (width, height);
+        GameScreenshots.WritePng(file, picture.Desc.Width, picture.Desc.Height, pixels);
+        return (picture.Desc.Width, picture.Desc.Height);
+    }
+
+    /// <summary>
+    /// Photo mode's picture into <paramref name="file"/>: the frame as drawn, or the world drawn again larger by the Picture size
+    /// (<see cref="PhotoMode.PictureScale"/>, <see cref="DrawLarger"/>); then the frame's shape cut out of it (<see cref="PhotoMode.Cropped"/>). The
+    /// size saved.
+    /// </summary>
+    (int Width, int Height) SavePhoto(string file, Vector2D<int> size, GpuTexture picture)
+    {
+        float scale = _photo!.PictureScale(size.X, size.Y);
+        var (pixels, width, height) = scale > 1
+            ? DrawLarger((int)MathF.Round(size.X * scale), (int)MathF.Round(size.Y * scale), scale)
+            : (OpaquePixels(_ctx, picture), size.X, size.Y);
+        var (kept, w, h) = _photo.Cropped(pixels, width, height);
+        GameScreenshots.WritePng(file, w, h, kept);
+        return (w, h);
+    }
+
+    /// <summary>
+    /// Draws one offscreen world frame at <paramref name="width"/> x <paramref name="height"/> into <see cref="MetalPostChain.Target"/> while
+    /// keeping the macOS window responsive across multi-frame warm-ups and tile loops.
+    /// </summary>
+    void DrawOffscreenWorld(int width, int height)
+    {
+        WindowKeepAlive.Tick();
+        bool titleLook = _hud is not null && host.TitleScreen.TitleVisible;
+        float hour = host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : host.FrameRunner.ShownHourOfDay());
+        host.CameraSync.ViewAspect = width / (float)Math.Max(height, 1);
+        _ctx.BeginOffscreenFrame(width, height);
+        try
+        {
+            DrawSharedFrame(new Vector2D<int>(width, height), _clock.Elapsed.TotalSeconds, titleLook, hour);
+        }
+        finally
+        {
+            _ctx.EndHeadlessFrame();
+        }
+    }
+
+    /// <summary>
+    /// The world alone (no interface) drawn once more as a whole view at <paramref name="width"/> x <paramref name="height"/>, as RGBA8 rows from the
+    /// top: the lens, depth of field and every camera effect as in the window, the depth of field's largest blur grown by <paramref name="scale"/>
+    /// (<see cref="PostOptions.PictureScale"/>). The temporal history is dropped and warmed up again, and the live exposure is pinned on GPU.
+    /// </summary>
+    (byte[] Pixels, int Width, int Height) DrawLarger(int width, int height, float scale)
+    {
+        int warm = _postChain.WarmupFrames;
+        _postChain.HoldExposure(warm + 3);
+        var savedOverride = _postChain.TargetOverride;
+        var liveTarget = _postChain.Target;
+        float savedPictureScale = host.WorldOptions.Post.PictureScale;
+        float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
+        float savedAspect = host.CameraSync.ViewAspect;
+        using var target = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
+            Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "photo picture"));
+        using var captureScope = _upscaling.BeginOffscreenCapture();
+        _postChain.TargetOverride = _postChain.Target = target;
+        host.WorldOptions.Post.PictureScale = scale;
+        host.WorldOptions.Post.HdrPeak = 0f;
+        try
+        {
+            _postChain.ResetHistory();
+            for (int i = 0; i <= warm; i++) DrawOffscreenWorld(width, height);
+            _ctx.Finish();
+            return (OpaquePixels(_ctx, target), width, height);
+        }
+        finally
+        {
+            ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
+            _postChain.Target = liveTarget;
+            host.WorldOptions.Post.PictureScale = savedPictureScale;
+            host.WorldOptions.Post.HdrPeak = savedHdrPeak;
+            host.CameraSync.ViewAspect = savedAspect;
+            _postChain.ResetHistory();
+        }
+    }
+
+    /// <summary>
+    /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> <paramref name="n"/> (docs/game/ui-input.md "Screenshots"): the
+    /// world alone, no interface, <paramref name="n"/> x <paramref name="n"/> tiles of window size with a <see cref="GameScreenshots.TileGuard"/>
+    /// border so screen-space effects stay seamless across tile edges, pinned to the live adapted exposure on GPU.
+    /// </summary>
+    void SaveTiles(int n, int width, int height)
+    {
+        int warm = _postChain.WarmupFrames;
+        int guard = GameScreenshots.TileGuard(width, height);
+        int tw = width + 2 * guard;
+        int th = height + 2 * guard;
+        _postChain.HoldExposure(n * n * (warm + 1) + 2);
+        var savedOverride = _postChain.TargetOverride;
+        var liveTarget = _postChain.Target;
+        float savedPictureScale = host.WorldOptions.Post.PictureScale;
+        float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
+        float savedAspect = host.CameraSync.ViewAspect;
+        using var tile = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, tw, th,
+            Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "screenshot tile"));
+        using var captureScope = _upscaling.BeginOffscreenCapture();
+        var picture = new byte[n * width * n * height * 4];
+        _postChain.TargetOverride = _postChain.Target = tile;
+        host.WorldOptions.Post.PictureScale = 1f;
+        host.WorldOptions.Post.HdrPeak = 0f;
+        try
+        {
+            for (int row = 0; row < n; row++)
+            {
+                for (int column = 0; column < n; column++)
+                {
+                    ViewWindow.Current = ViewWindow.Tile(n, column, row, width, height, guard);
+                    _postChain.ResetHistory();
+                    for (int i = 0; i <= warm; i++) DrawOffscreenWorld(tw, th);
+                    _ctx.Finish();
+                    GameScreenshots.BlitTile(OpaquePixels(_ctx, tile), tw, guard, picture, n * width,
+                        column * width, row * height, width, height);
+                }
+            }
+        }
+        finally
+        {
+            ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
+            _postChain.Target = liveTarget;
+            host.WorldOptions.Post.PictureScale = savedPictureScale;
+            host.WorldOptions.Post.HdrPeak = savedHdrPeak;
+            host.CameraSync.ViewAspect = savedAspect;
+            _postChain.ResetHistory();
+        }
+        host.Screenshots.Save(n * width, n * height, picture, $" ({n * width} x {n * height}, multiplier {n})");
     }
 
     /// <summary>
@@ -4254,13 +4382,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             bool saved = host.AgentChannel.SaveControlShot(file => SaveControlPicture(picture, file));
             host.Photo?.PictureSaved(shotPath, saved);
         }
-        else
-        {
-            // The tiled shot of screens.cfg's multiplier (docs/game/ui-input.md "Screenshots") is not done on Metal.
-            if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
-                Console.WriteLine($"shot      screens.cfg multiplier {multiplier} is not done on Metal: saving the window's picture");
-            host.Screenshots.Save(picture.Desc.Width, picture.Desc.Height, OpaquePixels(_ctx, picture));
-        }
+        else if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
+            SaveTiles(multiplier, picture.Desc.Width, picture.Desc.Height);
+        else host.Screenshots.Save(picture.Desc.Width, picture.Desc.Height, OpaquePixels(_ctx, picture));
         _hud?.EndScreenshot();
     }
 

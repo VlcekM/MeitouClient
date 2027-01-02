@@ -1338,6 +1338,16 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "backbuffer"));
         }
 
+        EnsureSceneTargets(width, height);
+        EnsurePicture(width, height);
+    }
+
+    /// <summary>
+    /// Computes the render size for a <paramref name="width"/> x <paramref name="height"/> output and ensures <see cref="_depth"/> and
+    /// <see cref="_albedo"/> match it without touching <see cref="_backbuffer"/> or <see cref="_picture"/>.
+    /// </summary>
+    void EnsureSceneTargets(int width, int height)
+    {
         float scale = Math.Clamp(RenderScale, 0.25f, 1f);
         (SceneWidth, SceneHeight) = FixedSceneSize ?? SceneSize(width, height, scale);
 
@@ -1353,8 +1363,6 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             _albedo = CreateTexture(new TextureDesc(InternalFormat.Rgba32Ui, SceneWidth, SceneHeight,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "gi albedo"));
         }
-
-        EnsurePicture(width, height);
     }
 
     /// <summary>
@@ -1490,7 +1498,35 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
-    /// Closes the frame opened by <see cref="BeginHeadlessFrame"/> and waits for both command buffers.
+    /// Opens an offscreen frame sized to <paramref name="width"/> x <paramref name="height"/> without touching the display swapchain, backbuffer,
+    /// or stretched picture (used by tiled and supersampled screenshots; closed by <see cref="EndHeadlessFrame"/>).
+    /// </summary>
+    internal void BeginOffscreenFrame(int width, int height)
+    {
+        if (_slot >= 0 && Frame.Open) throw new InvalidOperationException("a frame is already open");
+
+        _framePool = new NSAutoreleasePool();
+        _framePoolOpen = true;
+        _frameNumber++;
+        _slot = (_slot + 1) % FrameRingDepth;
+        _frames[_slot].WaitForCompletion();
+        bool previousCompleted = _frames[_slot].Command.NativePtr != IntPtr.Zero
+            && _frames[_slot].Command.Status == MTLCommandBufferStatus.Completed;
+        ReportGpuFrame(_frames[_slot]);
+        ReleaseRetired();
+        ReleaseRetiredLevelViews();
+        ReleaseRetiredUploads();
+        ReleaseDeferred();
+        EnsureSceneTargets(width, height);
+        var command = Queue.CommandBuffer();
+        Retain_objc_retain(command.NativePtr);
+        _frames[_slot].Begin(_frameNumber, command);
+        _bindless.BeginFrame(_slot);
+        _timestamps.Begin(_slot, _frameNumber, previousCompleted);
+    }
+
+    /// <summary>
+    /// Closes the frame opened by <see cref="BeginHeadlessFrame"/> or <see cref="BeginOffscreenFrame"/> and waits for both command buffers.
     /// </summary>
     internal void EndHeadlessFrame()
     {
@@ -1507,6 +1543,12 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         frame.ReleasePreFrame();
         if (frame.Command.Status != MTLCommandBufferStatus.Completed)
             Console.WriteLine($"metal     headless frame command failed: {frame.Command.Status} {frame.Command.Error.LocalizedDescription}");
+
+        if (_framePoolOpen)
+        {
+            _framePool.Dispose();
+            _framePoolOpen = false;
+        }
     }
 
     /// <summary>

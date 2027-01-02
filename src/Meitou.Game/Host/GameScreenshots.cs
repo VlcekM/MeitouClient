@@ -136,6 +136,21 @@ static class GameScreenshots
         Math.Max(1, AtoI(Get(ReadConfigLines(Path.Combine(root, ConfigFile)), "multiplier")));
 
     /// <summary>
+    /// The guard band of a tiled shot's tiles: an eighth of the shorter side, at least 16 pixels.
+    /// </summary>
+    internal static int TileGuard(int width, int height) => Math.Max(16, Math.Min(width, height) / 8);
+
+    /// <summary>
+    /// Copies the middle <paramref name="width"/> x <paramref name="height"/> of a drawn tile (<paramref name="guard"/> pixels of guard round it)
+    /// into <paramref name="picture"/> at (<paramref name="x"/>, <paramref name="y"/>).
+    /// </summary>
+    internal static void BlitTile(byte[] tile, int tileWidth, int guard, byte[] picture, int pictureWidth, int x, int y, int width, int height)
+    {
+        for (int r = 0; r < height; r++)
+            tile.AsSpan(((r + guard) * tileWidth + guard) * 4, width * 4).CopyTo(picture.AsSpan(((y + r) * pictureWidth + x) * 4));
+    }
+
+    /// <summary>
     /// Reads <paramref name="config"/>'s lines, returning an empty list when the file is missing or cannot be read.
     /// </summary>
     static List<string> ReadConfigLines(string config)

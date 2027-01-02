@@ -2855,14 +2855,14 @@ sealed class GameLoop(GameHost host)
     /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no
     /// interface, n x n tiles of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one
     /// picture n times the window in each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile
-    /// is drawn <see cref="TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
+    /// is drawn <see cref="GameScreenshots.TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
     /// the tile's border; its temporal history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the
     /// original zeroes the adaptation rate. Handed to the screenshot writer (<see cref="ScreenshotWriter"/>).
     /// </summary>
     void SaveTiles(GpuContext context, int n, int width, int height)
     {
         var post = host.Gpu.Post!;
-        int warm = post.WarmupFrames, guard = TileGuard(width, height), tw = width + 2 * guard, th = height + 2 * guard;
+        int warm = post.WarmupFrames, guard = GameScreenshots.TileGuard(width, height), tw = width + 2 * guard, th = height + 2 * guard;
         var (adapted, _) = post.ReadExposure();
         if (!float.IsNaN(adapted)) post.HoldExposure(adapted, n * n * (warm + 1) + 2);
         var live = post.Target;
@@ -2883,7 +2883,7 @@ sealed class GameLoop(GameHost host)
                         context.EndFrame();   // headless frames: the window's own frame was presented already
                     }
                     context.Finish();
-                    BlitTile(FramebufferCapture.ReadPicture(context, tile, tw, th), tw, guard, picture, n * width,
+                    GameScreenshots.BlitTile(FramebufferCapture.ReadPicture(context, tile, tw, th), tw, guard, picture, n * width,
                         column * width, row * height, width, height);
                 }
         }
@@ -2946,21 +2946,6 @@ sealed class GameLoop(GameHost host)
             post.Target = live;
             post.ResetHistory();
         }
-    }
-
-    /// <summary>
-    /// The guard band of a tiled shot's tiles: an eighth of the height, at least 16 pixels.
-    /// </summary>
-    static int TileGuard(int width, int height) => Math.Max(16, Math.Min(width, height) / 8);
-
-    /// <summary>
-    /// Copies the middle <paramref name="width"/> x <paramref name="height"/> of a drawn tile (<paramref name="guard"/> pixels of guard round it)
-    /// into the picture at (<paramref name="x"/>, <paramref name="y"/>).
-    /// </summary>
-    static void BlitTile(byte[] tile, int tileWidth, int guard, byte[] picture, int pictureWidth, int x, int y, int width, int height)
-    {
-        for (int r = 0; r < height; r++)
-            tile.AsSpan(((r + guard) * tileWidth + guard) * 4, width * 4).CopyTo(picture.AsSpan(((y + r) * pictureWidth + x) * 4));
     }
 
     /// <summary>

@@ -151,6 +151,37 @@ sealed class MetalUpscaling(UserConfig config, MetalContext ctx, PostTaa taa, Me
     }
 
     /// <summary>
+    /// Temporarily clears fixed scene sizing and stretched-picture presentation on the Metal context for an offscreen high-resolution capture,
+    /// forcing <see cref="MetalContext.RenderScale"/> to <c>1</c> while no upscaler is active (preserving an active upscaler's render scale);
+    /// dispose the returned scope to restore the previous context state.
+    /// </summary>
+    internal OffscreenCaptureScope BeginOffscreenCapture()
+    {
+        var scope = new OffscreenCaptureScope(ctx, ctx.FixedSceneSize, ctx.RenderScale, ctx.StretchPicture);
+        ctx.FixedSceneSize = null;
+        ctx.StretchPicture = false;
+        if (Mode == MetalUpscalerMode.Disabled) ctx.RenderScale = 1f;
+        return scope;
+    }
+
+    /// <summary>
+    /// Saved <see cref="MetalContext"/> sizing state restored when an offscreen capture ends (<see cref="BeginOffscreenCapture"/>).
+    /// </summary>
+    internal readonly struct OffscreenCaptureScope(MetalContext ctx, (int Width, int Height)? fixedSceneSize, float renderScale,
+        bool stretchPicture) : IDisposable
+    {
+        /// <summary>
+        /// Restores the context's fixed scene size, render scale and stretch flag to their pre-capture values.
+        /// </summary>
+        public void Dispose()
+        {
+            ctx.FixedSceneSize = fixedSceneSize;
+            ctx.RenderScale = renderScale;
+            ctx.StretchPicture = stretchPicture;
+        }
+    }
+
+    /// <summary>
     /// The Full Retina resolution switch, for a window: on, the render size is its real pixels; off, its virtual Retina pixels (one per point). It
     /// changes nothing where the window has one pixel per point.
     /// </summary>
