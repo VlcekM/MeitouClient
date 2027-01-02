@@ -150,6 +150,11 @@ public sealed class NavSystem : IDisposable
     public Task<NavZoneReady> LoadZone(ZoneCoordinate zone) => _service.Request(zone);
 
     /// <summary>
+    /// Requests a zone on behalf of the streamer's first caller, for server build accounting.
+    /// </summary>
+    internal Task<NavZoneReady> StreamZone(ZoneCoordinate zone, NavDemand demand) => _service.Request(zone, demand);
+
+    /// <summary>
     /// Where a zone whose mesh is not live is on its way (<see cref="NavMeshService.StepOf"/>).
     /// </summary>
     internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);

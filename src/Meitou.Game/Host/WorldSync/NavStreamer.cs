@@ -136,12 +136,13 @@ sealed class NavStreamer(GameHost host)
 
         host.Nav.Walkability.GameSpeed = local.World.PhysicsSpeed;
         host.Nav.Favour(local.World);
-        var pending = LoadWantedZones(host.Nav, host.Population, now);
+        List<Task<NavZoneReady>>? pending = wait ? [] : null;
+        LoadWantedZones(host.Nav, host.Population, now, pending);
         ServerNavStep(host.Nav);
         DropStaleZones(host.Nav, now);
-        if (wait) Task.WaitAll([.. pending]);
+        if (pending is { Count: > 0 }) Task.WaitAll([.. pending]);
 
-        SendRepath(pending, wait, now);
+        SendRepath(pending, now);
         _stalls.Look(local, host.Nav, host.Population, this, now);
     }
 
@@ -186,19 +187,27 @@ sealed class NavStreamer(GameHost host)
     /// lead into (NavmeshWalkability.RouteZones) and those the player's characters reach soon (<see cref="NavSystem.ReachedSoon"/>), and marks them
     /// wanted now.
     /// </summary>
-    List<Task<NavZoneReady>> LoadWantedZones(NavSystem nav, PopulationSystem population, long now)
+    void LoadWantedZones(NavSystem nav, PopulationSystem population, long now, List<Task<NavZoneReady>>? pending)
     {
-        var pending = new List<Task<NavZoneReady>>();
-        var routes = nav.Walkability.RouteZones(TimeSpan.FromSeconds(30));
-        foreach (var z in population.ActiveZones.Concat(population.LayoutZones).Concat(routes).Concat(nav.ReachedSoon))
+        Want(population.ActiveZones, NavDemand.Active);
+        Want(population.LayoutZones, NavDemand.Layout);
+        Want(nav.Walkability.RouteZones(TimeSpan.FromSeconds(30)), NavDemand.Route);
+        Want(nav.ReachedSoon, NavDemand.Ahead);
+
+        void Want(IEnumerable<ZoneCoordinate> zones, NavDemand demand)
         {
-            if (_navUnloading.Contains(z)) continue;
-            if (!NavZones.ContainsKey(z)) pending.Add(nav.LoadZone(z));
+            foreach (var zone in zones)
+            {
+                if (_navUnloading.Contains(zone)) continue;
+                if (!NavZones.ContainsKey(zone))
+                {
+                    var load = nav.StreamZone(zone, demand);
+                    pending?.Add(load);
+                }
 
-            NavZones[z] = now;
+                NavZones[zone] = now;
+            }
         }
-
-        return pending;
     }
 
     /// <summary>
@@ -312,19 +321,19 @@ sealed class NavStreamer(GameHost host)
     /// <summary>
     /// Sends the zones gone live as one <see cref="RepathCommand"/>, at most every <see cref="RepathCoalesceSeconds"/> unless waited for.
     /// </summary>
-    void SendRepath(List<Task<NavZoneReady>> pending, bool wait, long now)
+    void SendRepath(List<Task<NavZoneReady>>? pending, long now)
     {
         HashSet<ZoneCoordinate> zones;
         lock (_navReady)
         {
             // The event follows the task's completion, so zones waited for are added here.
-            if (wait)
+            if (pending is not null)
             {
                 foreach (var task in pending)
                     _navReady.Add(task.Result.Zone);
             }
 
-            bool coalescing = !wait && Stopwatch.GetElapsedTime(_lastRepath, now).TotalSeconds < RepathCoalesceSeconds;
+            bool coalescing = pending is null && Stopwatch.GetElapsedTime(_lastRepath, now).TotalSeconds < RepathCoalesceSeconds;
             if (_navReady.Count == 0 || coalescing) return;
 
             zones = [.. _navReady];

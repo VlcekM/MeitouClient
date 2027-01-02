@@ -48,66 +48,89 @@ internal static class NavPolygonHeights
     /// which over a large polygon on a slope lies far off it. A polygon is planar only between its corners, so over stairs, ramps and humps it lay up
     /// to ~40 off the surface. Recast's own detail mesh gives the same heights at a hundred times the cost.
     /// </summary>
-    internal static HeightGrid?[] Sample(RcPolyMesh m, RcCompactHeightfield chf, int border)
+    internal static HeightGrid?[] Sample(RcPolyMesh m, RcCompactHeightfield chf, int border, bool retain)
     {
+        if (m.npolys == 0) return [];
+
         var grids = new HeightGrid?[m.npolys];
-        int nvp = m.nvp;
-        float step = HeightSampleCells * chf.cs;
-        var corner = new Vector3[nvp];
-        var regions = new HashSet<int>();
-
-        var queue = s_flood ??= new Queue<int>();
-        queue.Clear();
-
+        int length = 0;
         for (int p = 0; p < m.npolys; p++)
         {
-            int reg = m.regs[p];
+            var box = Bounds(m, p, []);
+            length = checked(length + box.Columns * box.Rows);
+        }
+
+        // Rebuilds keep their tile state beyond packing. Only a one-shot build borrows its buffers.
+        float[] values = retain ? new float[length] : NavTilePool.Floats.Rent(length);
+        bool[] own = retain ? new bool[length] : NavTilePool.Bools.Rent(length);
+        if (!retain) own.AsSpan(0, length).Clear();
+
+        var regions = new HashSet<int>();
+        var queue = s_flood ??= new Queue<int>();
+        queue.Clear();
+        Span<Vector3> corners = m.nvp <= 32 ? stackalloc Vector3[m.nvp] : new Vector3[m.nvp];
+        int offset = 0;
+        for (int p = 0; p < m.npolys; p++)
+        {
             regions.Clear();
-            if (reg == 0) CornerRegions(m, chf, border, p, regions);
-            else regions.Add(reg);
+            if (m.regs[p] == 0) CornerRegions(m, chf, border, p, regions);
+            else regions.Add(m.regs[p]);
 
-            int x0 = int.MaxValue, x1 = int.MinValue, z0 = int.MaxValue, z1 = int.MinValue;
-            int count = 0;
-            for (int k = 0; k < nvp && m.polys[p * nvp * 2 + k] != RcRecast.RC_MESH_NULL_IDX; k++, count++)
-            {
-                int v = m.polys[p * nvp * 2 + k] * 3;
-                x0 = Math.Min(x0, m.verts[v]);
-                x1 = Math.Max(x1, m.verts[v]);
-                z0 = Math.Min(z0, m.verts[v + 2]);
-                z1 = Math.Max(z1, m.verts[v + 2]);
-                corner[k] = new Vector3(m.verts[v], m.verts[v + 1] - 0.5f, m.verts[v + 2]);
-            }
+            var (x, z, columns, rows, count) = Bounds(m, p, corners);
+            int size = columns * rows;
+            var samples = values.AsSpan(offset, size);
+            SampleCells(chf, border, x, z, columns, regions, corners[..count], samples, own.AsSpan(offset, size));
+            FillFromNeighbours(chf, border, x, z, columns, samples, queue);
 
-            // The plane's height (in cells) at a cell: the fan triangle the point is in, else the one it is nearest to, extended.
-            float Plane(float cx, float cz)
-            {
-                float best = float.MinValue, y = corner[0].Y;
-                for (int k = 1; k + 1 < count; k++)
-                {
-                    if (!NavGeometry.Barycentric(cx, cz, corner[0], corner[k], corner[k + 1], out float u, out float v, out float w))
-                        continue;
-
-                    float inside = MathF.Min(u, MathF.Min(v, w));
-                    if (inside <= best) continue;
-
-                    best = inside;
-                    y = u * corner[0].Y + v * corner[k].Y + w * corner[k + 1].Y;
-                }
-
-                return y;
-            }
-
-            // Cell centres from the box's first cell, one column past its last cell so the far edge lies between samples.
-            int columns = (x1 - 1 - x0) / HeightSampleCells + 2, rows = (z1 - 1 - z0) / HeightSampleCells + 2;
-            var values = new float[columns * rows];
-            var own = new bool[columns * rows];
-            SampleCells(chf, border, x0, z0, columns, regions, Plane, values, own);
-            FillFromNeighbours(chf, border, x0, z0, columns, values, queue);
-            grids[p] = new HeightGrid(chf.bmin.X + (x0 + border + 0.5f) * chf.cs, chf.bmin.Z + (z0 + border + 0.5f) * chf.cs, step, columns, rows,
-                values) { Own = own };
+            float x0 = chf.bmin.X + (x + border + 0.5f) * chf.cs;
+            float z0 = chf.bmin.Z + (z + border + 0.5f) * chf.cs;
+            grids[p] = new HeightGrid(x0, z0, HeightSampleCells * chf.cs, columns, rows, values, own, offset);
+            offset += size;
         }
 
         return grids;
+    }
+
+    /// <summary>
+    /// Cell centres from the box's first cell through one beyond its last, so the far edge lies between samples.
+    /// The sizing pass needs only the box. The sampling pass also takes the corners for the plane.
+    /// </summary>
+    static (int X, int Z, int Columns, int Rows, int Count) Bounds(RcPolyMesh m, int p, Span<Vector3> corners)
+    {
+        int x0 = int.MaxValue, x1 = int.MinValue, z0 = int.MaxValue, z1 = int.MinValue;
+        int count = 0;
+        int start = p * m.nvp * 2;
+        for (; count < m.nvp && m.polys[start + count] != RcRecast.RC_MESH_NULL_IDX; count++)
+        {
+            int v = m.polys[start + count] * 3;
+            x0 = Math.Min(x0, m.verts[v]);
+            x1 = Math.Max(x1, m.verts[v]);
+            z0 = Math.Min(z0, m.verts[v + 2]);
+            z1 = Math.Max(z1, m.verts[v + 2]);
+            if (!corners.IsEmpty) corners[count] = new Vector3(m.verts[v], m.verts[v + 1] - 0.5f, m.verts[v + 2]);
+        }
+
+        return (x0, z0, (x1 - 1 - x0) / HeightSampleCells + 2, (z1 - 1 - z0) / HeightSampleCells + 2, count);
+    }
+
+    /// <summary>
+    /// The plane's height in cells at the point, extending the nearest fan triangle when outside the polygon.
+    /// </summary>
+    static float Plane(ReadOnlySpan<Vector3> corner, float cx, float cz)
+    {
+        float best = float.MinValue, y = corner[0].Y;
+        for (int k = 1; k + 1 < corner.Length; k++)
+        {
+            if (!NavGeometry.Barycentric(cx, cz, corner[0], corner[k], corner[k + 1], out float u, out float v, out float w)) continue;
+
+            float inside = MathF.Min(u, MathF.Min(v, w));
+            if (inside <= best) continue;
+
+            best = inside;
+            y = u * corner[0].Y + v * corner[k].Y + w * corner[k + 1].Y;
+        }
+
+        return y;
     }
 
     /// <summary>
@@ -128,7 +151,6 @@ internal static class NavPolygonHeights
             {
                 if (details[tile]?[p] is not { } grid) continue;
 
-                grid.Own = null;   // only the stitch reads it
                 if (KeptHeights(mesh, polygon, grid, ground) is not { } kept) continue;
 
                 heights[polygon] = kept;
@@ -196,12 +218,11 @@ internal static class NavPolygonHeights
     /// </summary>
     static IEnumerable<(float X, float Y, float Z)> InsideSamples(ZoneNavMesh mesh, int polygon, HeightGrid grid)
     {
-        var values = grid.Values;
         for (int j = 0; j < grid.Rows; j++)
         {
             for (int i = 0; i < grid.Columns; i++)
             {
-                float y = values[j * grid.Columns + i];
+                float y = grid.Sample(j * grid.Columns + i);
                 float x = grid.X0 + i * grid.Step, z = grid.Z0 + j * grid.Step;
                 if (!float.IsNaN(y) && mesh.Contains(polygon, x, z)) yield return (x, y, z);
             }
@@ -223,11 +244,11 @@ internal static class NavPolygonHeights
         NavTerrainTriangles.TryHeightAt(ground, x, z, out float t) && MathF.Abs(t - y) <= TerrainMatch;
 
     /// <summary>
-    /// Each sample of a polygon's box (<see cref="Sample"/>): the walkable span of its regions nearest its <paramref name="planeAt"/> (in cells),
+    /// Each sample of a polygon's box (<see cref="Sample"/>): the walkable span of its regions nearest its plane (in cells),
     /// else the one nearest the plane within <see cref="HeightReach"/>; NaN where there is none.
     /// </summary>
     static void SampleCells(RcCompactHeightfield chf, int border, int x0, int z0, int columns, HashSet<int> regions,
-        Func<float, float, float> planeAt, float[] values, bool[] own)
+        ReadOnlySpan<Vector3> corners, Span<float> values, Span<bool> own)
     {
         for (int j = 0, rows = values.Length / columns; j < rows; j++)
         {
@@ -238,7 +259,7 @@ internal static class NavPolygonHeights
                 if (cx < chf.width && cz < chf.height)
                 {
                     var cell = chf.cells[cx + cz * chf.width];
-                    float plane = planeAt(cx - border + 0.5f, cz - border + 0.5f), nearest = HeightReach / chf.ch, nearestOwn = float.MaxValue;
+                    float plane = Plane(corners, cx - border + 0.5f, cz - border + 0.5f), nearest = HeightReach / chf.ch, nearestOwn = float.MaxValue;
                     for (int s = cell.index, end = cell.index + cell.count; s < end; s++)
                     {
                         if (chf.areas[s] == NavArea.Null) continue;
@@ -273,9 +294,9 @@ internal static class NavPolygonHeights
     /// at -50695,805, docs/game/pathfinding.md "Polygon heights"). Without it the plane, ~40 over the ground, was taken there and walkers could not
     /// step onto it.
     /// </summary>
-    static void FillFromNeighbours(RcCompactHeightfield chf, int border, int x0, int z0, int columns, float[] values, Queue<int> queue)
+    static void FillFromNeighbours(RcCompactHeightfield chf, int border, int x0, int z0, int columns, Span<float> values, Queue<int> queue)
     {
-        if (!values.AsSpan().Contains(float.NaN)) return;
+        if (!values.Contains(float.NaN)) return;
 
         int rows = values.Length / columns;
         float reach = chf.walkableClimb * HeightSampleCells * chf.ch;
@@ -287,13 +308,13 @@ internal static class NavPolygonHeights
         while (queue.TryDequeue(out int k))
         {
             int i = k % columns, j = k / columns;
-            Spread(i - 1, j, values[k]);
-            Spread(i + 1, j, values[k]);
-            Spread(i, j - 1, values[k]);
-            Spread(i, j + 1, values[k]);
+            Spread(values, i - 1, j, values[k]);
+            Spread(values, i + 1, j, values[k]);
+            Spread(values, i, j - 1, values[k]);
+            Spread(values, i, j + 1, values[k]);
         }
 
-        void Spread(int i, int j, float from)
+        void Spread(Span<float> values, int i, int j, float from)
         {
             if (i < 0 || j < 0 || i >= columns || j >= rows || !float.IsNaN(values[j * columns + i])) return;
 

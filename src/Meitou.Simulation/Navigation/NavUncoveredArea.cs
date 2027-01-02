@@ -22,11 +22,19 @@ internal static class NavUncoveredArea
     static long ContourArea(RcContourSet contours)
     {
         long sum = 0;
-        foreach (var contour in contours.conts)
-        {
-            for (int i = 0, j = contour.nverts - 1; i < contour.nverts; j = i++)
-                sum += Cross(contour.verts, i * 4, j * 4);
-        }
+        foreach (var contour in contours.conts) sum += Doubled(contour);
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Twice one outline's signed area in plan. A hole winds in the opposite direction to its region.
+    /// </summary>
+    internal static long Doubled(RcContour contour)
+    {
+        long sum = 0;
+        for (int i = 0, j = contour.nverts - 1; i < contour.nverts; j = i++)
+            sum += Cross(contour.verts, i * 4, j * 4);
 
         return sum;
     }

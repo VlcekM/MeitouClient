@@ -245,12 +245,20 @@ internal static class NavGeometry
     /// Distance on the XZ plane from a point to a segment.
     /// </summary>
     public static float SegmentDistanceXz(float px, float pz, float ax, float az, float bx, float bz)
+        => MathF.Sqrt(SegmentDistanceSquaredXz(px, pz, ax, az, bx, bz));
+
+    /// <summary>
+    /// Squared distance on the XZ plane from a point to a segment.
+    /// </summary>
+    internal static float SegmentDistanceSquaredXz(float px, float pz, float ax, float az, float bx, float bz)
     {
-        float dx = bx - ax, dz = bz - az;
+        float dx = bx - ax;
+        float dz = bz - az;
         float len2 = dx * dx + dz * dz;
         float t = len2 < 1e-9f ? 0 : Math.Clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1);
-        float cx = ax + t * dx - px, cz = az + t * dz - pz;
-        return MathF.Sqrt(cx * cx + cz * cz);
+        float cx = ax + t * dx - px;
+        float cz = az + t * dz - pz;
+        return cx * cx + cz * cz;
     }
 
     /// <summary>

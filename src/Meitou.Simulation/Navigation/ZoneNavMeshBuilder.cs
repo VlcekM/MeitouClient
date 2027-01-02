@@ -179,6 +179,8 @@ internal static class ZoneNavMeshBuilder
         times = new NavBuildTimes();
         int tilesPerSide = TilesPerSide(g, s);
         float tileWorld = s.TileCells * s.CellSize;
+        var workers = s.Threads > 0 ? s.Threads : Math.Max(1, Environment.ProcessorCount - 1);
+        using var scratch = NavTilePool.Building(Math.Min(workers, tilesPerSide * tilesPerSide));
         var verts = g.Vertices.Count == 0 ? [] : NavTilePool.Floats.Rent(g.Vertices.Count);
         var indices = g.Indices.Count == 0 ? [] : NavTilePool.Ints.Rent(g.Indices.Count);
         var areas = g.Areas.Count == 0 ? [] : NavTilePool.Ints.Rent(g.Areas.Count);
@@ -193,7 +195,7 @@ internal static class ZoneNavMeshBuilder
 
             // Bucket the triangles and the volumes by tile.
             var buckets = new TileBuckets(g, s, tilesPerSide, tileWorld, verts, indices, g.Indices.Count);
-            (meshes, details) = BuildTiles(g, s, verts, indices, areas, buckets, tilesPerSide, tileWorld, times, reuse);
+            (meshes, details) = BuildTiles(g, s, verts, indices, areas, buckets, tilesPerSide, tileWorld, times, reuse, workers);
         }
         finally
         {
@@ -213,6 +215,14 @@ internal static class ZoneNavMeshBuilder
         watch.Restart();
         mesh = Prune(mesh, g, s);
         NavPolygonHeights.Settle(mesh, g.Ground);
+
+        // Only packed heights remain on the zone. Incremental builds keep their float samples with the tiles.
+        if (reuse is null)
+        {
+            foreach (var tile in details)
+                if (tile is { Length: > 0 }) tile[0]!.ReturnTileBuffers();
+        }
+
         mesh.Terrain ??= g.Ground;
         times.Prune = watch.Elapsed.TotalMilliseconds;
 
@@ -247,12 +257,11 @@ internal static class ZoneNavMeshBuilder
     /// Builds every tile with triangles, in parallel on the build threads (<see cref="NavBuildScheduler"/>), and records the tiles' times.
     /// </summary>
     static (RcPolyMesh?[] Meshes, HeightGrid?[]?[] Details) BuildTiles(ZoneGeometry g, NavBuildSettings s, float[] verts, int[] indices,
-        int[] areas, TileBuckets buckets, int tilesPerSide, float tileWorld, NavBuildTimes times, NavTileReuse? reuse)
+        int[] areas, TileBuckets buckets, int tilesPerSide, float tileWorld, NavBuildTimes times, NavTileReuse? reuse, int workers)
     {
         var ticks = new NavTileBuilder.TileTicks();
         var meshes = new RcPolyMesh?[tilesPerSide * tilesPerSide];
         var details = new HeightGrid?[]?[meshes.Length];
-        var workers = s.Threads > 0 ? s.Threads : Math.Max(1, Environment.ProcessorCount - 1);
         var watch = Stopwatch.StartNew();
         var keys = reuse is null ? null : new ulong[meshes.Length];
         ulong common = reuse is null ? 0 : NavTileKey.Common(g.Ground, s);
@@ -270,7 +279,7 @@ internal static class ZoneNavMeshBuilder
             int tx = tile % tilesPerSide, tz = tile / tilesPerSide;
             meshes[tile] = NavTileBuilder.BuildTile(g, s, verts, indices, areas, buckets.Triangles[tile], buckets.Carvers[tile],
                 buckets.Painters[tile], buckets.Solids[tile], buckets.MeshSolids[tile], ticks, g.ZoneMin.X + tx * tileWorld,
-                g.ZoneMin.Y + tz * tileWorld, tileWorld, out details[tile]);
+                g.ZoneMin.Y + tz * tileWorld, tileWorld, reuse is not null, out details[tile]);
         });
 
         reuse?.Keep(keys!, meshes, details);

@@ -891,7 +891,7 @@ public sealed class HeightGrid
     readonly ushort[]? _codes;
 
     /// <summary>
-    /// Where a packed grid's codes start in <see cref="_codes"/>.
+    /// First sample in a tile's float and ownership arrays or a zone's packed codes.
     /// </summary>
     readonly int _offset;
 
@@ -913,6 +913,30 @@ public sealed class HeightGrid
         (X0, Z0, Step, Columns, Rows) = (x0, z0, step, columns, rows);
         _values = values;
     }
+
+    /// <summary>
+    /// A polygon's slice of the tile's height and ownership buffers, valid through stitching and packing.
+    /// </summary>
+    internal HeightGrid(float x0, float z0, float step, int columns, int rows, float[] values, bool[] own, int offset)
+        : this(x0, z0, step, columns, rows, values)
+    {
+        Own = own;
+        _offset = offset;
+    }
+
+    /// <summary>
+    /// Returns both temporary arrays shared by this tile's grids. Called once per tile after packing, unless kept for incremental rebuilds.
+    /// </summary>
+    internal void ReturnTileBuffers()
+    {
+        NavTilePool.Floats.Return(_values!);
+        NavTilePool.Bools.Return(Own!);
+    }
+
+    /// <summary>
+    /// Whether sample <paramref name="k"/> came from the polygon's own region.
+    /// </summary>
+    internal bool Owns(int k) => Own![_offset + k];
 
     /// <summary>
     /// A packed grid whose codes start at <paramref name="offset"/> in <paramref name="codes"/>.
@@ -946,7 +970,7 @@ public sealed class HeightGrid
     /// <summary>
     /// The heights, row-major; NaN where the polygon's own surface had none. A packed grid decodes a new array on every call.
     /// </summary>
-    public float[] Values => _values ?? Decoded();
+    public float[] Values => _values is { } values && values.Length == Columns * Rows ? values : Decoded();
     /// <summary>
     /// While the zone is built: per sample, whether it is a span of the polygon's own region (not the span nearest its plane); null once built or
     /// loaded.
@@ -989,7 +1013,7 @@ public sealed class HeightGrid
     /// <summary>
     /// The height of sample <paramref name="k"/> (row-major), NaN where it has none.
     /// </summary>
-    float Sample(int k) => _values is { } values ? values[k] : Decode(_codes![_offset + k]);
+    internal float Sample(int k) => _values is { } values ? values[_offset + k] : Decode(_codes![_offset + k]);
 
     /// <summary>
     /// A packed grid's height of a code.
@@ -1020,10 +1044,11 @@ public sealed class HeightGrid
         {
             if (grids[p] is not { _values: { } values } grid || grid.IsMarker) continue;
 
-            var span = codes.AsSpan(offset, values.Length);
-            Encode(values, span, out float low, out float scale);
+            int length = grid.Columns * grid.Rows;
+            var span = codes.AsSpan(offset, length);
+            Encode(values.AsSpan(grid._offset, length), span, out float low, out float scale);
             grids[p] = new HeightGrid(grid.X0, grid.Z0, grid.Step, grid.Columns, grid.Rows, codes, offset, low, scale);
-            offset += values.Length;
+            offset += length;
         }
     }
 
@@ -1060,7 +1085,7 @@ public sealed class HeightGrid
         }
 
         var encoded = new ushort[Columns * Rows];
-        Encode(_values!, encoded, out low, out scale);
+        Encode(_values.AsSpan(_offset, encoded.Length), encoded, out low, out scale);
         return encoded;
     }
 

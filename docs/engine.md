@@ -143,9 +143,11 @@ one point after its last reader, never while anything keeps it; a buffer that is
 These, the terrain levels (`TerrainTextures.Mips`, `Cut`, `CutBlocks`) and the impostor reader's scratch rent from `BoundedBytePool.Streaming`:
 power-of-two arrays (a 4.2 MB file rents 8 MB), at most 256 MB idle; a return over that goes to the GC. `ArrayPool<byte>.Shared` held them per core
 and kept them: **Observed** (#1352, heap dumps, a player save, vanilla, RTX 4070) 581 MB idle in it after warm-up and 673 MB after 30 min of play.
-Navmesh tile building (`NavCompactField`, `NavSpanField`, `NavTileSpans`, `NavTileRegions`, `NavWatershed`) likewise uses `NavTilePool` (128 MB
-shared idle cap, cleared when `NavBuildQueue` empties) instead of `ArrayPool<T>.Shared` and `[ThreadStatic]` scratch: **Observed** (5 built zones,
-vanilla) LOH after disposing meshes/gatherer dropped from 423 MB to 175 MB while building and 45 MB once idle.
+Navmesh tile workers share array size classes in `NavTilePool`. The idle array budget is 128 MiB plus 16 MiB per concurrent worker slot,
+capped at 384 MiB. The pool releases idle arrays and watershed scratch ten seconds after the last build. Tile contours borrow edge masks and
+raw points, with DotRecast handling holes. Each tile shares one pair of height and ownership buffers across polygons until packing.
+Incremental builds keep their samples with the tile instead of returning them to the pool. Server log lines starting with `navmesh   lookups`
+count disk outcomes and build starts by the first request for a zone in each nonempty ten-second interval.
 **Observed** A/B (same save, headless, then five `tp` hops to towns 40 s apart at speed 5): RSS after warm-up 5.7-5.8 to 4.7 GB, after the hops
 7.4 to 5.5 GB; warm-up GC counts and pauses about the same (70-71/31-32/11-12, 1.0 s vs 73/35/13, 1.4 s).
 **Observed** (swamp, 1920x1080, 3000-frame flight, 4 alternating pairs, 2026-10-21): allocated 6.2 GB to 4.8 GB (2.1 to 1.6 MB a frame), gen0+gen1
