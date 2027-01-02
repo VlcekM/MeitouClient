@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Text.Json;
+using Meitou.Data.World;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
@@ -26,6 +28,25 @@ sealed class ClanProjects
     /// Dormant servers do not allocate or save a ledger.
     /// </summary>
     ProjectLedger? _state;
+
+    /// <summary>
+    /// The market's open counters. Shops without their outdoor booth still have their furnished indoor one.
+    /// </summary>
+    internal IReadOnlyDictionary<string, HomeSpot>? Counters { private get; set; }
+
+    /// <summary>
+    /// A merchant uses the outdoor post only while its own municipal shop has a stall on the square.
+    /// </summary>
+    internal HomeSpot? CounterOf(TownBuilding? shop) =>
+        Counters is not null && shop is { IsShop: true } && HubDistrict.IsPublic(shop)
+        && Counters.TryGetValue(shop.ResidentsTemplate, out var booth) ? booth : null;
+
+    /// <summary>
+    /// The canvas stall is part of the staffed shop for the speaker's own dialogue while working at the counter.
+    /// The post can be a step or two off the walkable surface behind the display.
+    /// </summary>
+    internal bool AtCounter(TownBuilding? shop, Vector3 position) =>
+        CounterOf(shop) is { } booth && Vector3.DistanceSquared(booth.Position, position) <= 24 * 24;
 
     /// <summary>
     /// Active pits for this world's ledger.
@@ -252,7 +273,9 @@ sealed class ClanProjects
             if (_works.Available) return;
         }
 
+        Counters = null;
         HubArena.Close(world);
+        HubGround.Close(world, HubPaving.PatchId);
         HubGround.Close(world, HubFoundations.PatchId);
         foreach (var path in HubRoad.Descents) path.Close(world);
         foreach (var (_, road) in HubRoad.Streets) road.Close(world);

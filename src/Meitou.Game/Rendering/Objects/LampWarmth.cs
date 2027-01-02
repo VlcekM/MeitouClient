@@ -49,8 +49,23 @@ public static class LampWarmth
         float weight = MathF.Min(yellow / FullAt, 1) * Share;
         float cut = float.Lerp(colour.Y, target, weight) / colour.Y;
         var warm = new Vector3(colour.X, colour.Y * cut, colour.Z * cut);
-        return warm * (Luminance(colour) / Luminance(warm));
+        return Tint(colour, warm);
     }
+
+    /// <summary>
+    /// Amber glass for the Hub project's outdoor lamps. The floodlights use paler glass so the entrances stand out from the streets.
+    /// Keep the fixture's original brightness, including the roll for this particular lamp.
+    /// </summary>
+    internal static Vector3 Amber(Vector3 colour, bool floodlight)
+    {
+        var glass = floodlight ? new Vector3(1, 0.81f, 0.54f) : new Vector3(1, 0.74f, 0.41f);
+        return Tint(colour, glass);
+    }
+
+    /// <summary>
+    /// Apply a light's new colour at its original luminance.
+    /// </summary>
+    static Vector3 Tint(Vector3 colour, Vector3 tint) => tint * (Luminance(colour) / Luminance(tint));
 
     /// <summary>
     /// The Rec. 709 luminance of a linear colour.

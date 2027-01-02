@@ -1,6 +1,8 @@
 using Meitou.Data.World;
+using Meitou.Game.Rendering.Objects;
 using Meitou.Simulation;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Progression;
 
 namespace Meitou.Game.Host.WorldSync;
 
@@ -183,13 +185,30 @@ sealed class TownChanges(GameHost host)
         if (host.Nav is not null && (walked || changed)) navAdds.Add(placement);
         if (host.ActiveLamps is { } lamps && host.Scene.Database is { } db && host.Scene.Objects is { } objects)
         {
-            lamps.SetRuntime(key, ruin.Gone ? []
-                : WorldLights.ForBuilding(db, objects.Levels, resolved with { Placement = placement, Destroyed = ruin.Destroyed }, objects.Layouts));
+            var shown = resolved with { Placement = placement, Destroyed = ruin.Destroyed };
+            var lights = ruin.Gone ? [] : WorldLights.ForBuilding(db, objects.Levels, shown, objects.Layouts);
+            if (HubDistrict.IsPublic(ruin.Building)) LightHub(lights);
+
+            lamps.SetRuntime(key, lights);
         }
 
         RuinEffects(ruin.Building, ruin.Destroyed || ruin.Gone);
         _levelAgain.Remove(key);
         ShownRuins[key] = ruin;
+    }
+
+    /// <summary>
+    /// The Clans restoration fits its street lamps with amber glass. Leave the game's torches and furnished interiors alone.
+    /// </summary>
+    static void LightHub(List<WorldLight> lights)
+    {
+        for (int i = 0; i < lights.Count; i++)
+        {
+            var lamp = lights[i];
+            if (lamp.Interior || lamp.OpenFire) continue;
+
+            lights[i] = lamp with { Colour = LampWarmth.Amber(lamp.Colour, lamp.BuildingId is HubStreets.Spotlight or HubStreets.Searchlight) };
+        }
     }
 
     /// <summary>

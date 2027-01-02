@@ -35,11 +35,17 @@ Original pass has no discovered hard count cap; engine spatial selection/budgets
 | `HolyStreetTorch` | point | FFCE5E | 0.7 ± 0.05 | 150 | — | FLICKER | Holy Street / Sinner Torch |
 | `campfire light` | point | FFCE5E | 0.6 | 140 | — | SHIMMER | Campfire, Cooking Pit |
 | `strip_light_blue` | point | 9DEBF9 | 0.8 ± 0.2 | 60 | — | — | Electrical Torch Post |
-| `street_light_for lampposts` | spot | A8FFE2 | 0.6 ± 0.125 | 170 | 75/120 | — | City Lamp Post, Light Post II |
+| `street_light_for lampposts` | spot | A8FFE2 | 0.6 ± 0.125 | 170 | 75/120 | — | City Lamp Post, Light Posts I–III |
+| `streetlight point yellow` | point | F1FFA6 | 0.6 ± 0.2 | 140 | — | — | City Lamp Post, Light Post II |
 | `LIGHT` (14380-Newwworld) | spot | CEFDF0 | 0.35 | 100 | 74.7/120 | — | Quad Streetlamp (4 per lamp) |
 | `indoor_lamp_light` | spot | E9FF9B | 0.7 ± 0.1 | 120 | 90/100 | — | Ceiling Lamp, Ceiling Fan Lamp |
 | `street_light_yellow` | spot | F1E8B4 | 0.6 ± 0.15 | 300 | 40/90 | — | Spotlight, Wall Spotlight |
 | `spotlight powerful` | spot | F1FFC4 | 1 ± 0.1 | 750 | 60/80 | — | Searchlight |
+
+**Verified** by resolving each building at 200 positions with `WorldObjectLayout.Building` and `WorldLights.FromPlaced` against the merged base game.
+Street Lantern (`5332-gamedata.base`) has no parts or lights. Light Post I has two spots and III has three. Light Post II
+(`14441-gamedata.base`) uses the same mesh with either two spots or a single yellow point. City Lamp Post
+(`5348-lights_otto.mod`) varies between all three post meshes and their lights.
 
 ### Shading (Verified: `deferred.hlsl` `light_fs`, `CalcPunctualLight`, the light pass FUN_1402d8540) — layout/example
 

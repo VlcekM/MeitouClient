@@ -260,23 +260,27 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   the Hub marker for the final walls and their clearance. A nearer outpost cannot allow outdoor building or moves there.
   Existing bases stay in place and owners can still furnish their houses.
 - Each tier expands the live town radius by 10% of its original size and adds 40 sale plots on clear ground.
-  Graded lanes connect the ridge courts. The outer gates move with the town. The western Watchtower stands in the basin wall.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
   of project housing, preserving existing deeds.
 - **Verified** by expanding every tier in the simulation with the base game and comparing collision hulls and base mesh vertices
   against the graded heightmap. The 200 plots include 136 Storm Houses, 10 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses,
   3 Longhouses, 3 Snailhouses, 3 Y-Houses and a Stationhouse. Homes and public buildings clear the gates and their stairs.
-- **Observed** in `HubDistrict` and `HubFoundations`. A masked [terrain patch](game/terrain-patches.md) supports homes, halls and
-  project gates after road grading. Vacant town homes on earlier plots move on load. Purchased and furnished homes stay put.
+- **Observed** in `HubTerraces`, `HubPaving` and `HubFoundations`. The dirt roads and level squares share a
+  [terrain patch](game/terrain-patches.md) and [paint layer](game/map-patches.md) beneath the pads for homes, halls and gates.
+  Regrading on a tier change keeps the two steep descents intact. On load, vacant homes move to the new street grades.
+  Purchased and furnished homes keep their footing. The street grade tapers at saved landings and deep cuts.
   Demolished homes keep their plot numbers.
 - **Verified** by reading the base game's squad and AI records and tracking 60 characters on a Clans server.
   Each tier adds four street lanterns with three independent walkers each. The server draws from the mixed civilian
   roster (`42067-rebirth.mod`) and uses the [town patrol](game/ai-tasks.md#town-goals) in `3382-gamedata.base`
-  around each lantern. The walkers occupy no sale plots.
+  around each lantern. The walkers occupy no sale plots. Market patrols stay close to the shops.
+- **Verified** by cycling tiers on a Clans server. The east gate advances with the market. At IV the wall takes in the high pass
+  above the arena. At V towers flank the east, west and high gates, and a fourth watch post overlooks the narrow ridge.
+  The western Watchtower stands in the basin wall. [Amber lamps](render-lights.md) mark streets, gates and shop doors.
 - **Verified** on a local Clans server by walking both routes in both directions and switching tiers with F10.
-  At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
-  for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
+  The smithy in the valley opens at III. Tiers IV and V open two hilltop gates
+  for torch-lined paths to the smithy and the lower street. Dropping below IV restores the old wall and removes
   the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
 - **Verified** by cycling tiers 0–V on a local Clans server. The [arena](#hub-arena) opens at I with a 24 m circle,
   26 rails, two market tents and four benches. II keeps this layout. III adds makeshift walls, shade covers and 38 benches in total.
@@ -287,17 +291,22 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 - **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
   midnight on a Clans server with daily restocks. The travel and ranger shops use Storm Houses with distinct signs.
   The weapon and armour traders use their own furnished L-Houses. All four shops are outside the housing ledger.
+- **Verified** against the base squad and dialogue records and by opening all seven outdoor trades on a Clans server after reload.
+  The market opens one pitch at I and two at II. The well, hatter and materials trader arrive at III, the baker and bookseller
+  at IV and the robotics trader at V. Each merchant works the stall on the normal shopkeeper goal and keeps the shop's stock.
+  The shop and robotics dialogues (`161-gamedata.quack`, `95844-Dialogue.mod`) require the speaker in their shop (DC 17).
+  For that check a municipal trader at their own counter is at work. Customers remain outside.
 - **Verified** by walking into all five [large bars](game/factions-squads-towns.md#town-residents) and trading on a Clans server.
   Each tier adds one bar alongside the original Storm House bar. Each new bartender counts as a project merchant
   and uses the bar's own menu for extra stock from tier III.
 
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, north square L-House bar, arena |
-| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
-| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar, arena stands and walls |
-| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar, colosseum |
-| V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
+| I | 48 | 12 | 40 | 3 | 10,000 | Watchtower, travel shop, cobbler, north square L-House bar, arena |
+| II | 96 | 24 | 80 | 6 | 20,000 | Barracks and training yard, weapon shop, clothier, northern Stephouse bar |
+| III | 156 | 36 | 120 | 9 | 30,000 | Materials shop, hatter, well, smithy, valley L-House bar, arena stands and walls |
+| IV | 228 | 48 | 160 | 14 | 40,000 | Hospital, armour shop, bakery, bookshop, basin Snailhouse bar, caravan yard, common kitchen, high pass, colosseum |
+| V | 300 | 60 | 200 | 18 | 50,000 | Mechanical shop, ranger shop, robotics shop, eastern Snailhouse bar, waterworks, field ward, looms, grain yard and brewery |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.

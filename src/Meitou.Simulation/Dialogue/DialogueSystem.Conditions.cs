@@ -695,9 +695,13 @@ public sealed partial class DialogueSystem
     /// </summary>
     static bool InMyBuilding(World world, CharacterId me, CharacterCold mc, CharacterId subjectId)
     {
-        string? building = mc.SquadId >= 0 && world.Squads.Find(mc.SquadId) is { } squad
-            ? Crime.CrimeSystem.HomeKey(squad)
-            : null;
+        var squad = mc.SquadId >= 0 ? world.Squads.Find(mc.SquadId) : null;
+
+        // A Hub market stall extends its own shop for the vendor's dialogue. Customers are still outdoors.
+        if (me == subjectId && squad?.Shop is not null && world.Characters.TryResolveNext(me, out int vendor)
+            && world.Projects.AtCounter(squad.HomeBuilding, world.Characters.Next[vendor].Position)) return true;
+
+        string? building = squad is null ? null : Crime.CrimeSystem.HomeKey(squad);
         if (building is null && world.Characters.TryResolveNext(me, out int meSlot))
             building = world.Sight.LocationBuildingOf(meSlot);
 

@@ -1997,7 +1997,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     (Vector3 Centre, float Scatter) PatrolArea(World world, Squad squad, Blackboard board, Vector3 from)
     {
-        if (Progression.HubPedestrians.StreetOf(squad) is { } street) return (street.Position, PatrolScatter);
+        if (Progression.HubPedestrians.StreetOf(squad) is { } street)
+            return (street.Position, street.Scatter ?? PatrolScatter);
 
         var town = SquadTown.Of(world, squad, board, homeFallback: true);
         if (town.Site >= 0)
@@ -3958,6 +3959,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 ? (Flat(claimed.Spot.Position), true, claimed.Spot.Position.Y, claimed.Spot.Yaw, Watches(claimed.Spot))
                 : (mind.Post, false, null, null, false);
         }
+
+        // Only a restored Hub shop can work a market stall. Its squad, shop hours and stock still belong to its furnished home.
+        if (kind == HomeSpotKind.Shopkeeper && world.Projects.CounterOf(home) is { } booth)
+            return (Flat(booth.Position), true, booth.Position.Y, booth.Yaw, true);
 
         if (Pick(home, kind, mind.MemberIndex, roll) is { } spot)
             return (Flat(spot.Position), true, spot.Position.Y, spot.IsNode ? spot.Yaw : null, Watches(spot));

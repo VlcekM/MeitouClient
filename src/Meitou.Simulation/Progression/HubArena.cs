@@ -263,7 +263,7 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, in
             {
                 float x = side * 67;
                 var point = middle + new Vector3(x, Rise(radius, x), end * (radius - 41));
-                add("arena-gate-light-" + side + "-" + end, "5348-lights_otto.mod", point, Turn(side * MathF.PI / 2));
+                add("arena-gate-light-" + side + "-" + end, HubStreets.CityLamp, point, Turn(side * MathF.PI / 2));
             }
         }
     }

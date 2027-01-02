@@ -12,7 +12,9 @@ sealed class HubGround(World world, TownSwaps swaps, string id)
     /// <summary>
     /// A road or arena must not bake the temporary grading of nearby lots into its own layer.
     /// </summary>
-    readonly TerrainPatches _under = world.Terrain.Patches.Without(HubFoundations.PatchId);
+    readonly TerrainPatches _under = id == HubFoundations.PatchId
+        ? world.Terrain.Patches.Without(HubFoundations.PatchId)
+        : world.Terrain.Patches.Without(HubFoundations.PatchId).Without(HubPaving.PatchId).Without(id);
 
     /// <summary>
     /// Read the world's current patches even during load, before the shared ground reader has them.
@@ -53,7 +55,7 @@ sealed class HubGround(World world, TownSwaps swaps, string id)
     internal void Open(Vector2 min, Vector2 max, Func<Vector2, float?> grade, Action<int, int, int, int, byte[]> paint)
     {
         var terrain = world.Terrain.Patches;
-        var under = world.Maps.Patches.Paint;
+        var under = world.Maps.Patches.Paint.Without(HubPaving.PatchId);
         if (terrain.Find(id) is not null && under.Find(id) is not null) return;
 
         var changes = new List<SimCommand>();
@@ -64,6 +66,24 @@ sealed class HubGround(World world, TownSwaps swaps, string id)
             changes.Add(new SetMapPatch(Surface(min, max, under, paint)) { Tick = world.Tick });
 
         world.TakeTerrain(changes);
+    }
+
+    /// <summary>
+    /// Rebuild the street network over the active cuts. Both layers must sit above roads added since the last promotion.
+    /// </summary>
+    internal void Repave(Vector2 min, Vector2 max, Func<Vector2, float?> grade, Action<int, int, int, int, byte[]> paint)
+    {
+        var terrain = Grade(min, max, grade);
+        var surface = Surface(min, max, world.Maps.Patches.Paint.Without(HubPaving.PatchId).Without(id), paint);
+        if (world.Terrain.Patches.Find(id)?.Hash == terrain.Hash && world.Maps.Patches.Paint.Find(id)?.Hash == surface.Hash)
+            return;
+
+        world.TakeTerrain([
+            new RemoveTerrainPatch(id) { Tick = world.Tick },
+            new RemoveMapPatch(MapKind.Paint, id) { Tick = world.Tick },
+            new SetTerrainPatch(terrain) { Tick = world.Tick },
+            new SetMapPatch(surface) { Tick = world.Tick },
+        ]);
     }
 
     /// <summary>

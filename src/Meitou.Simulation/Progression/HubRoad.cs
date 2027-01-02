@@ -13,7 +13,7 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
     #region Layout
 
     /// <summary>
-    /// The market opens in III. Both descents join it one tier later.
+    /// The smithy opens in III. Both descents join it one tier later.
     /// </summary>
     internal const int FirstTier = 4;
 
@@ -22,9 +22,9 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
     /// </summary>
     internal static readonly HubRoad[] Descents =
     [
-        new("market", new(-848, -507), new(-1570, -615), -20,
+        new("market", new(-966, -538), new(-1740, -651), 6,
             ("4481-Newwworld-INGAME", HubStreets.Wall), ("4856-Newwworld-INGAME", "2992-gamedata.base")),
-        new("basin", new(-796, 260), new(-1830, 323), -74,
+        new("basin", new(-912, 230), new(-1910, 238), 40,
             ("4408-Newwworld-INGAME", HubStreets.Wall), ("4410-Newwworld-INGAME", "3025-walls.mod"), ("4412-Newwworld-INGAME", "3025-walls.mod")),
     ];
 
@@ -102,6 +102,25 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
     const float Tread = 62, Shoulder = 144;
 
     /// <summary>
+    /// Graded strip at a local point. Gated routes start beyond the gate pad, blending behind the landing so that
+    /// the full grade continues from the foot of the stairs to the lower street.
+    /// </summary>
+    internal float Cover(Vector2 at, out float t)
+    {
+        float run = _alongZ ? foot.Y - top.Y : foot.X - top.X;
+        t = (_alongZ ? at.Y - top.Y : at.X - top.X) / run;
+        float distanceToEnd = MathF.Min(t, 1 - t) * MathF.Abs(run);
+        float amount = Ease((distanceToEnd + (pieces.Length > 0 ? Shoulder : 0)) / Shoulder);
+        if (amount <= 0) return 0;
+
+        t = Math.Clamp(t, 0, 1);
+        var point = Point(t);
+        float distance = MathF.Abs(_alongZ ? at.X - point.X : at.Y - point.Y);
+
+        return amount * Ease((Shoulder - distance) / (Shoulder - Tread));
+    }
+
+    /// <summary>
     /// Restore the ground beneath a closed road.
     /// </summary>
     internal void Close(World world) => HubGround.Close(world, PatchId);
@@ -109,7 +128,7 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
     /// <summary>
     /// Carry a steady downhill grade between two surveyed landings. Fade out at the ends to keep the gate stairs and house foundations on their ground.
     /// </summary>
-    internal void Open(World world, TownSwaps swaps, Vector3 centre)
+    internal void Open(World world, TownSwaps swaps, Vector3 centre, float? landing = null)
     {
         var ground = new HubGround(world, swaps, PatchId);
         var origin = new Vector2(centre.X, centre.Z);
@@ -117,25 +136,17 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
         var min = origin + Vector2.Min(top, foot) - margin;
         var max = origin + Vector2.Max(top, foot) + margin;
         var firstPoint = origin + top;
-        float start = ground.Height(firstPoint);
+        float start = landing ?? ground.Height(firstPoint);
         float end = ground.Height(origin + foot);
-        float run = _alongZ ? foot.Y - top.Y : foot.X - top.X;
-
-        ground.Open(min, max, Grade, Paint);
+        if (landing.HasValue) ground.Repave(min, max, Grade, Paint);
+        else ground.Open(min, max, Grade, Paint);
 
         float? Grade(Vector2 at)
         {
-            float t = (_alongZ ? at.Y - firstPoint.Y : at.X - firstPoint.X) / run;
-            if (t <= 0 || t >= 1) return null;
+            float weight = Cover(at - origin, out float t);
+            if (weight <= 0) return null;
 
-            var point = origin + Point(t);
-            float distance = MathF.Abs(_alongZ ? at.X - point.X : at.Y - point.Y);
-            if (distance >= Shoulder) return null;
-
-            float grade = float.Lerp(start, end, t);
-            float amount = Ease(MathF.Min(t, 1 - t) * MathF.Abs(run) / Shoulder);
-            float blend = amount * Ease((Shoulder - distance) / (Shoulder - Tread));
-            return float.Lerp(ground.Height(at), grade, blend);
+            return float.Lerp(ground.Height(at), float.Lerp(start, end, t), weight);
         }
 
         // Use the editor's feathered road brush, clearing grass along the tread.

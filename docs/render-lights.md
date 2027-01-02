@@ -40,6 +40,10 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   is that of the same lamps in one spot). Single fires, pairs, electric lamps, carried lanterns and lamps bounded by a room are drawn as they are.
   The grouping depends on world position alone, so a merged lamp is the same one in every cell (no seams); lighting or removing a third fire in a
   cube moves its pool once. `lamps list` prints how many fires stand merged.
+- **Observed** in `TownChanges.LightHub`. The [Hub restoration](dedicated-server.md) uses amber street lamps and paler gold
+  spotlights at their original luminance. Fires, interiors and other towns keep their authored colours.
+  **Verified** at night on a tier V Clans server with base data. Muting every exterior lamp within 4160 units of the town
+  marker removed all 965 from the grid both overhead and from opposite ridges over 6200 units east and west.
 - **Binning.** `WorldLamps` searches a 192 × 192 grid of 128-unit cells around the eye (24,576 units across). It keeps the nearest
   lights first by X/Z distance outside their reach, up to 2048 lights and 65,536 cell entries. `LampGrid` clips each light's
   rectangle once and reserves all its entries together. It uploads the smallest square enclosing the occupied cells, the used

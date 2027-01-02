@@ -35,9 +35,11 @@ sealed class HubDistrict
         Shell = "4030-TwoStorey.mod", Station = "4078-D-TwoStorey.mod";
 
     /// <summary>
-    /// The position of a building and any earlier location recorded on a deed.
+    /// The position of a building and any earlier location recorded on a deed. A steep lot can have a ramp to the lane from the old steps.
+    /// The eastern descent has narrow banks where the old plots are cut deep into either side.
     /// </summary>
-    readonly record struct Plot(int X, int Z, float Yaw, string Model = Storm, (int X, int Z)? Previous = null, (int X, int Z)? Legacy = null);
+    readonly record struct Plot(int X, int Z, float Yaw, string Model = Storm, (int X, int Z)? Previous = null,
+        (int X, int Z)? Legacy = null, (int X, int Z)? Terrace = null, Vector2? Lane = null, bool NarrowBank = false);
 
     /// <summary>
     /// Cardinal rotations in radians. Bughouse and L-House entrances face local +X, the other houses face +Z.
@@ -64,7 +66,7 @@ sealed class HubDistrict
         new(2, HubWorks.Watch, new(740, 220, Half, Long), "Barracks", "Barracks"),
 
         // The materials list belongs to a roaming caravan. Use a resident trader with the Shop AI behind the counter.
-        new(3, "1174-gamedata.base", new(1220, 160, 0), "General Shop", "Trader Sign"),
+        new(3, HubSquares.Supplier, new(1220, 160, 0), "General Shop", "Trader Sign"),
         new(4, HubWorks.Hospital, new(1240, 500, Half), "Hospital", "Hospital Sign"),
         new(5, HubWorks.Mechanical, new(1200, -1060, Half), "Mechanical Shop", "Mechanical Sign"),
 
@@ -80,6 +82,14 @@ sealed class HubDistrict
         Bar(3, "14487-rebirth.mod", new(-1460, -1760, 0, Corner)),
         Bar(4, "13241-Escapes.mod", new(-2320, -460, Quarter, Shell)),
         Bar(5, "56130-rebirth.mod", new(2220, 640, Quarter, Shell)),
+
+        // Market square. The north row looks down the street from the old gate. The bookshop and workshop face across the stalls.
+        new(1, HubSquares.Cobbler, new(1090, -315, 0), "General Shop", "Shoe Sign"),
+        new(2, HubSquares.Clothier, new(1370, -315, 0), "General Shop", "Cloth Sign"),
+        new(3, HubSquares.Hatter, new(1645, -320, 0), "General Shop", "Hat Sign"),
+        new(4, HubSquares.Baker, new(1930, -325, 0), "General Shop", "Bakery Sign"),
+        new(4, HubSquares.Bookseller, new(2000, 230, -Quarter), "General Shop", "Mechanical Sign"),
+        new(5, HubSquares.Robotics, new(1730, 512, Half, Long), "Robotics Shop", "Robotics Sign"),
     ];
 
     /// <summary>
@@ -93,7 +103,17 @@ sealed class HubDistrict
     internal const int HomesPerTier = OriginalBlock - 1 + AdditionalBlock + HillsideBlock;
 
     /// <summary>
-    /// Keep the saved slot order within each tier. Previous marks the first 200-home layout, Legacy the original shacks.
+    /// A deed in the eastern hollow needs the old tower alignment to keep its steps clear.
+    /// </summary>
+    internal static readonly (int X, int Z) Hollow = (2520, 200);
+
+    /// <summary>
+    /// The eastern watchtower before the upper road opened.
+    /// </summary>
+    static readonly (int X, int Z) FormerTower = (2720, -40);
+
+    /// <summary>
+    /// Keep the slot order in each tier. Terrace marks lots vacated for public space, Previous the first 200-home layout, Legacy the shacks.
     /// </summary>
     static readonly Plot[][] Plots =
     [
@@ -105,7 +125,7 @@ sealed class HubDistrict
             new(1420, 1100, -Quarter, Previous: (591, 245), Legacy: (924, 575)),
 
             new(-1120, -1740, Half, Previous: (-370, -1260)),
-            new(-1240, -900, Quarter, Bug, Previous: (-96, -1325)),
+            new(-1200, -865, Quarter, Bug, Previous: (-96, -1325), Terrace: (-1240, -900)),
             new(-480, -1620, 0, Previous: (165, -1300)),
             new(-800, -1100, 0, Previous: (-200, -993)),
             new(-880, -740, Half, Previous: (25, -993)),
@@ -118,24 +138,24 @@ sealed class HubDistrict
             new(1960, -840, Half, Tower, Previous: (1175, -1000)),
 
             new(20, 1400, 0, Previous: (545, 951)),
-            new(1080, 1040, -Quarter, Previous: (831, 952)),
+            new(1125, 1095, -Quarter, Previous: (831, 952), Terrace: (1080, 1040)),
             new(240, 1660, -Quarter, Previous: (490, 1161)),
             new(820, 1180, Quarter, Previous: (831, 1172)),
 
             new(900, -1100, Half, Corner, Previous: (775, -1325)),
             new(740, -1900, 0, Bug, Previous: (1080, -1330)),
             new(1520, -1780, Half, Previous: (1315, -1200)),
-            new(2520, 200, Quarter, Previous: (1340, -810)),
+            new(800, -800, -Quarter, Previous: (1340, -810), Terrace: Hollow),
             new(1500, -900, -Quarter, Corner, Previous: (1595, -894)),
             new(1160, -740, Half, Corner, Previous: (1595, -1170)),
             new(1820, -1800, Half, Previous: (1540, -1450)),
             new(2080, -1760, 0, Previous: (1870, -1400)),
             new(2260, -1100, 0, Previous: (1940, -1170)),
-            new(2320, -780, -Quarter, Previous: (1910, -874)),
+            new(2320, -780, Quarter, Previous: (1910, -874)),
 
             new(-1260, 1240, 0, Previous: (-1190, 1070)),
             new(-1440, 1480, Half, Previous: (-1270, 1360)),
-            new(-2180, 1620, -Quarter, Previous: (-1380, 1640)),
+            new(-2180, 1620, Quarter, Previous: (-1380, 1640)),
             new(-1360, 1820, 0, Previous: (-1320, 1930)),
             new(-1180, 2160, Quarter, Previous: (-1210, 2180)),
             new(-500, 1860, Quarter, Previous: (-465, 1840)),
@@ -145,14 +165,14 @@ sealed class HubDistrict
         ],
         [
             new(2960, 100, -Quarter, Previous: (1115, -480), Legacy: (1140, -448)),
-            new(2880, 760, Quarter, Previous: (1115, -255), Legacy: (1160, -257)),
-            new(2480, 1260, -Quarter, Previous: (1090, 77), Legacy: (1110, -83)),
+            new(2880, 760, Quarter, Previous: (1115, -255), Legacy: (1160, -257), NarrowBank: true),
+            new(2480, 1260, -Quarter, Previous: (1090, 77), Legacy: (1110, -83), NarrowBank: true),
             new(2120, 1180, -Quarter, Previous: (1105, 283), Legacy: (1110, 165)),
             new(-1720, -2020, -Quarter, Previous: (-1270, -1750), Legacy: (1260, 320)),
 
             new(280, 1960, 0, Previous: (485, 1371)),
             new(680, 1900, Half, Previous: (831, 1392)),
-            new(460, 1400, Half, Bug, Previous: (1112, 1455)),
+            new(397, 1400, Half, Bug, Previous: (1112, 1455), Terrace: (460, 1400)),
             new(1840, 2100, 0, Previous: (1515, 1510)),
             new(500, 1680, Quarter, Previous: (465, 1575)),
             new(800, 2200, 0, Corner, Previous: (749, 1660)),
@@ -187,30 +207,30 @@ sealed class HubDistrict
             new(1000, -1700, 0, Previous: (975, -1770)),
             new(1240, -1800, 0, Previous: (1220, -1840)),
             new(2580, -1340, Quarter, Previous: (1470, -1750)),
-            new(2720, -40, 0, Tower, Previous: (1760, -1720)),
+            new(2690, 130, 0, Tower, Previous: (1760, -1720), Terrace: FormerTower),
         ],
         [
             new(2960, 360, Quarter, Previous: (1410, -480), Legacy: (1430, -450)),
-            new(2960, 1040, Quarter, Previous: (1410, 80), Legacy: (1280, -42)),
+            new(2960, 1040, Quarter, Previous: (1410, 80), Legacy: (1280, -42), NarrowBank: true),
             new(1780, 820, Half, Previous: (1497, 305), Legacy: (1445, 219)),
             new(480, 3140, Quarter, Previous: (1510, 580), Legacy: (1480, 413)),
             new(-820, -2020, -Quarter, Step, Previous: (-975, -1790), Legacy: (1455, 588)),
 
-            new(-1640, -960, -Quarter, Corner, Previous: (-2030, -1280)),
+            new(-1555, -945, -Quarter, Corner, Previous: (-2030, -1280), Terrace: (-1640, -960)),
             new(-1460, -1300, -Quarter, Corner, Previous: (-1580, -1285)),
             new(-1140, -1280, Half, Previous: (-1305, -1310)),
-            new(-2720, -1520, Half, Previous: (-2060, -1000)),
+            new(-2720, -1520, -Quarter, Previous: (-2060, -1000)),
             new(-2400, -2160, Half, Previous: (-1580, -1000)),
-            new(-1360, -320, Half, Previous: (-1350, -1040)),
-            new(-1860, -240, 0, Previous: (-2060, -779)),
-            new(-1840, -500, Half, Bug, Previous: (-1800, -805)),
+            new(-1360, -320, 0, Previous: (-1350, -1040)),
+            new(-2300, -1680, -Quarter, Previous: (-2060, -779), Terrace: (-1860, -240)),
+            new(-1060, -20, Quarter, Bug, Previous: (-1800, -805), Terrace: (-1840, -500)),
             new(-1800, 1720, 0, Tower, Previous: (-1510, -761)),
             new(-2000, -800, Half, Long, Previous: (-2265, -494)),
-            new(-1600, -240, Half, Previous: (-1680, -482)),
-            new(-1680, 0, 0, Previous: (-1920, -477)),
+            new(-1500, 2520, Quarter, Previous: (-1680, -482), Terrace: (-1600, -240)),
+            new(740, -1600, 0, Previous: (-1920, -477), Terrace: (-1680, 0)),
             new(-2140, 360, 0, Previous: (-2270, -170)),
-            new(-1920, 140, Half, Previous: (-1980, -174)),
-            new(-1420, 80, Quarter, Previous: (-1630, -196)),
+            new(3415, -525, Half, Previous: (-1980, -174), Terrace: (-1920, 140)),
+            new(-1420, 80, 0, Previous: (-1630, -196)),
             new(-2700, 740, Half, Corner, Previous: (-1970, 103)),
 
             new(-760, 3000, Quarter, Previous: (-620, 3070)),
@@ -219,8 +239,8 @@ sealed class HubDistrict
             new(-1020, 3060, Half, Previous: (-1410, 2770)),
             new(1560, 2060, Half, Tower, Previous: (-140, 2210)),
             new(1600, 2600, Quarter, Previous: (1710, 1630)),
-            new(2880, 1380, -Quarter, Bug, Previous: (1950, 1760)),
-            new(2320, 1780, Quarter, Corner, Previous: (2220, 1770)),
+            new(2880, 1380, -Quarter, Bug, Previous: (1950, 1760), NarrowBank: true),
+            new(2320, 1780, 0, Corner, Previous: (2220, 1770)),
             new(2100, 2460, 0, Previous: (1940, 2120)),
             new(2200, 2160, Half, Corner, Previous: (2240, 2150)),
             new(2760, -660, 0, Previous: (2040, -1610)),
@@ -230,20 +250,20 @@ sealed class HubDistrict
             new(-2320, 1120, Half, Previous: (-2160, 630)),
             new(-2380, 560, Half, Previous: (-2360, 520)),
             new(-2380, 820, 0, Previous: (-2330, 780)),
-            new(-1740, 800, Half, Previous: (-1810, 800)),
+            new(-1740, 800, 0, Previous: (-1810, 800)),
             new(-1540, 580, Half, Previous: (-1620, 600)),
             new(-2160, 1360, Half, Previous: (-1950, 1010)),
-            new(-1860, 540, 0, Previous: (-1870, 540)),
+            new(-1860, 540, 0, Previous: (-1870, 540), Lane: new(-2110, 917)),
         ],
         [
             new(1180, 1420, -Quarter, Corner, Previous: (1710, -478), Legacy: (1690, -450)),
             new(-2060, -1860, -Quarter, Long, Previous: (-1960, -1760), Legacy: (1730, -255)),
             new(2860, 1840, 0, Previous: (1740, 90), Legacy: (1810, 160)),
-            new(2480, 2120, Quarter, Previous: (1707, 300), Legacy: (1700, 345)),
+            new(2480, 2120, 0, Previous: (1707, 300), Legacy: (1700, 345)),
             new(1660, 2840, -Quarter, Previous: (1750, 540), Legacy: (1685, 560)),
 
             new(-2420, -120, Half, Tower, Previous: (-2360, -1210)),
-            new(-2640, -1130, Half, Previous: (-2400, -958)),
+            new(-2640, -1130, -Quarter, Previous: (-2400, -958)),
             new(-2680, -880, 0, Previous: (-2580, -708)),
             new(-2780, -560, 0, Previous: (-2620, -493)),
             new(-3140, -240, Half, Corner, Previous: (-2608, -189)),
@@ -256,7 +276,7 @@ sealed class HubDistrict
             new(-2840, 1720, -Quarter, Bug, Previous: (-3130, -540)),
             new(620, 3400, Half, Previous: (-2695, 553)),
             new(-2560, 1220, Half, Previous: (-2925, 553)),
-            new(-3260, 640, 0, Previous: (-3155, 553)),
+            new(-1330, 3050, Half, Previous: (-3155, 553), Terrace: (-3260, 640)),
             new(-2900, 1180, -Quarter, Corner, Previous: (-2730, 818)),
             new(-2640, 1460, 0, Previous: (-3010, 756)),
 
@@ -272,7 +292,7 @@ sealed class HubDistrict
             new(2940, -1720, -Quarter, Step, Previous: (2970, -1020)),
             new(2660, -1020, 0, Bug, Previous: (2660, -950)),
             new(460, 1080, Half, Step, Previous: (2320, -990)),
-            new(3140, 1360, Quarter, Previous: (2420, -670)),
+            new(3140, 1360, Half, Previous: (2420, -670), NarrowBank: true),
             new(3440, 160, Half, Previous: (2730, -660)),
             new(2960, -300, -Quarter, Corner, Previous: (3090, -690)),
 
@@ -280,10 +300,10 @@ sealed class HubDistrict
             new(3260, -120, 0, Previous: (3040, -370)),
             new(3100, -580, Quarter, Tower, Previous: (3030, -130)),
             new(3340, 720, -Quarter, Previous: (2800, -165)),
-            new(3080, 1640, 0, Previous: (2430, -420)),
+            new(3080, 1640, 0, Previous: (2430, -420), NarrowBank: true),
         ],
         [
-            new(3660, -180, 0, Corner, Previous: (2040, -455), Legacy: (1940, -450)),
+            new(3640, -180, 0, Corner, Previous: (2040, -455), Legacy: (1940, -450), Terrace: (3660, -180)),
             new(3600, 740, Quarter, Previous: (2020, -208), Legacy: (1970, -255)),
             new(1920, 1620, -Quarter, Step, Previous: (2058, 415), Legacy: (1990, 100)),
             new(3380, -1260, 0, Previous: (-2110, -2060), Legacy: (1950, 284)),
@@ -294,11 +314,11 @@ sealed class HubDistrict
             new(-2820, 2440, -Quarter, Corner, Previous: (-2755, 1140)),
             new(-3240, -1160, Quarter, Station, Previous: (-3520, -550)),
             new(-3080, 1960, Quarter, Shell, Previous: (-3340, 1150)),
-            new(3160, 1980, 0, Previous: (-2740, 1390)),
+            new(3160, 1980, 0, Previous: (-2740, 1390), Lane: new(2695, 2150)),
             new(-2320, -1020, 0, Step, Previous: (-3300, -1115)),
             new(-3300, 1560, Quarter, Fork, Previous: (-3260, 1550)),
             new(2160, 2760, Half, Previous: (-2830, 1625)),
-            new(-3080, -1660, Half, Fork, Previous: (-3190, -1535)),
+            new(-3164, -1718, Half, Fork, Previous: (-3190, -1535), Terrace: (-3080, -1660)),
             new(-2480, 2680, -Quarter, Previous: (-3140, 1830)),
             new(-2680, 2040, Half, Previous: (-2860, 1840)),
             new(-2020, -1240, -Quarter, Shell, Previous: (-2900, -1960)),
@@ -308,20 +328,20 @@ sealed class HubDistrict
 
             new(2140, 3040, 0, Previous: (-2420, 1790)),
             new(2460, 2760, Half, Previous: (-2170, 1580)),
-            new(3340, 1560, 0, Previous: (-2150, 1320)),
+            new(3360, 1620, 0, Previous: (-2150, 1320), Terrace: (3340, 1560)),
             new(1180, 3420, Half, Previous: (-2620, 1730)),
-            new(-2460, 2380, Quarter, Previous: (-2650, 1970)),
+            new(-2460, 2380, -Quarter, Previous: (-2650, 1970)),
             new(1780, 3140, Half, Previous: (-2190, 1880)),
             new(-2900, -1300, 0, Previous: (-2930, -1120)),
             new(-2900, -2060, Quarter, Previous: (-2860, -1420)),
-            new(3440, 960, Quarter, Previous: (-3060, -875)),
+            new(3440, 960, Half, Previous: (-3060, -875)),
 
-            new(3680, -560, 0, Corner, Previous: (3350, -1330)),
+            new(3662, -560, 0, Corner, Previous: (3350, -1330), Terrace: (3680, -560)),
             new(3040, -860, -Quarter, Step, Previous: (3360, -1020)),
             new(3680, 500, Quarter, Previous: (3290, -530)),
 
             new(1600, 3360, 0, Previous: (1140, 3320)),
-            new(3720, 180, 0, Corner, Previous: (-190, 2990)),
+            new(3689, 192, 0, Corner, Previous: (-190, 2990), Terrace: (3720, 180)),
             new(700, 3660, Quarter, Previous: (-90, 3290)),
             new(1200, 2840, 0, Tower, Previous: (-375, 3330)),
             new(-320, 3520, 0, Previous: (-1450, 3030)),
@@ -422,7 +442,7 @@ sealed class HubDistrict
         int index = towns.FindIndex(static town => town.Town.Id == HubWorks.Hub);
         if (index < 0) return;
 
-        towns[index] = towns[index] with { ReservedRadius = 4000 + HubStreets.WallClearance };
+        towns[index] = towns[index] with { ReservedRadius = HubStreets.Perimeter + HubStreets.WallClearance };
     }
 
     /// <summary>
@@ -438,11 +458,11 @@ sealed class HubDistrict
         var construction = world.SystemOf<ConstructionSystem>();
         construction?.RefreshTowns();
 
+        var pads = new HubFoundations(world, site, swaps, data.Footprints, state.Tier);
         if (state.Tier < _applied) WithdrawPlots(world, site, construction, state);
         if (_applied == 0 && construction is not null && state.Plots.Count > 0)
-            RetireOldLots(world, site, construction, state);
+            RetireOldLots(world, site, construction, state, pads);
 
-        var pads = new HubFoundations(world, site, swaps, data.Footprints);
         var buildings = LayHalls(pads, site, swaps, data.Db, state.Tier);
         if (construction is not null) LayHomes(world, site, pads, construction, state);
 
@@ -519,7 +539,7 @@ sealed class HubDistrict
     /// <summary>
     /// Clear vacant old plots before placing anything on the new streets. Retain the slot for an occupied or demolished house.
     /// </summary>
-    static void RetireOldLots(World world, TownSite site, ConstructionSystem construction, ProjectLedger state)
+    static void RetireOldLots(World world, TownSite site, ConstructionSystem construction, ProjectLedger state, HubFoundations pads)
     {
         for (int block = 0; block < Plots.Length; block++)
         {
@@ -528,29 +548,96 @@ sealed class HubDistrict
                 int slot = Slot(block, i);
                 if (!state.Plots.Contains(slot)) continue;
 
-                var plot = Plots[block][i];
-                if (EarlierHome(world, site, plot) is not { } old) continue;
+                var plot = AvailablePlot(world, site, Plots[block][i]);
+                var old = EarlierHome(world, site, plot);
+                if (old is null)
+                {
+                    old = HomeAt(world, site, plot.X, plot.Z);
+                    if (block >= state.Tier || old is null) continue;
+
+                    if (Aligned(pads, old, plot)) continue;
+                }
+
                 if (construction.WithdrawHome(world, site, old)) state.Plots.Remove(slot);
             }
         }
     }
 
     /// <summary>
-    /// A slot can still contain the original shack or its successor on the previous street plan.
+    /// A house on the current plot can still face the previous road or stand at its earlier height.
+    /// </summary>
+    static bool Aligned(HubFoundations pads, BuildSite home, Plot plot)
+    {
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
+        return MathF.Abs(Quaternion.Dot(home.Rotation, turn)) > 0.999f && !pads.Regrade(home);
+    }
+
+    /// <summary>
+    /// A retained Storm House in the eastern hollow crosses the new tower's footprint. Keep both lots on the earlier street in that case.
+    /// </summary>
+    static Plot AvailablePlot(World world, TownSite site, Plot plot)
+    {
+        if (plot.Terrace != FormerTower || HomeAt(world, site, Hollow) is null) return plot;
+
+        return plot with { X = FormerTower.X, Z = FormerTower.Z, Terrace = null };
+    }
+
+    /// <summary>
+    /// A slot can still contain a home from any earlier street plan.
     /// </summary>
     static BuildSite? EarlierHome(World world, TownSite site, Plot plot)
     {
-        if (plot.Previous is { } p && HomeAt(world, site, p.X, p.Z) is { } home)
+        if (plot.Terrace is { } t && HomeAt(world, site, t) is { } prior && prior.Record == plot.Model) return prior;
+        if (plot.Previous is { } p && HomeAt(world, site, p) is { } home)
             return home.Record == plot.Model || (plot.Model == Storm && home.Record == Tower) ? home : null;
-        if (plot.Legacy is { } l && HomeAt(world, site, l.X, l.Z) is { Record: Shack } shack) return shack;
+        if (plot.Legacy is { } l && HomeAt(world, site, l) is { Record: Shack } shack) return shack;
 
         return null;
     }
 
     /// <summary>
+    /// Two possible lamp sites beside the front steps of each open plot. These belong to the street and stay when a house is sold or demolished.
+    /// </summary>
+    internal static IEnumerable<(Vector2 First, Vector2 Second)> Frontages(int tier)
+    {
+        for (int i = 0; i < tier; i++)
+        {
+            foreach (var plot in Plots[i])
+            {
+                var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
+                var (front, side) = plot.Model switch
+                {
+                    Corner or Bug => (Vector3.UnitX * 207, Vector3.UnitZ * 94),
+                    Step or Fork or Shell => (Vector3.UnitZ * 216, Vector3.UnitX * 95),
+                    _ => (Vector3.UnitZ * 141, Vector3.UnitX * 79),
+                };
+
+                yield return (Site(front + side), Site(front - side));
+
+                Vector2 Site(Vector3 offset)
+                {
+                    var p = Vector3.Transform(offset, turn);
+                    return new(plot.X + p.X, plot.Z + p.Z);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The Storm House shops share the same door and lamp mounting on the local +Z wall.
+    /// </summary>
+    internal static bool ShopFront(TownBuilding building) =>
+        building.BuildingId == Storm && building.IsShop && IsPublic(building);
+
+    /// <summary>
     /// Housing types on the current and original plots.
     /// </summary>
     static bool HouseModel(string id) => id is Storm or Shack or Corner or Bug or Tower or Long or Step or Fork or Shell or Station;
+
+    /// <summary>
+    /// Look up a project house by its saved plot, including older occupied addresses.
+    /// </summary>
+    internal static BuildSite? HomeAt(World world, TownSite site, (int X, int Z) plot) => HomeAt(world, site, plot.X, plot.Z);
 
     /// <summary>
     /// Match only project housing on the recorded lot, never an adjacent clan's construction.
@@ -594,14 +681,13 @@ sealed class HubDistrict
         {
             for (int i = 0; i < Plots[block].Length; i++)
             {
-                var plot = Plots[block][i];
+                var plot = AvailablePlot(world, site, Plots[block][i]);
                 int slot = Slot(block, i);
 
                 // A missing house with a saved slot was demolished. Leave its plot vacant.
                 if (state.Plots.Contains(slot))
                 {
-                    var home = HomeAt(world, site, plot.X, plot.Z) ?? EarlierHome(world, site, plot);
-                    if (home is not null) pads.Include(home.Record, home.Position, home.Rotation);
+                    KeepHome(world, site, pads, plot, block < state.Tier);
                     continue;
                 }
 
@@ -612,6 +698,24 @@ sealed class HubDistrict
                 pads.Include(plan.Record, plan.Position, plan.Rotation);
             }
         }
+    }
+
+    /// <summary>
+    /// Support the saved footprint. A retained deed on an earlier grade needs a landing at its own front steps.
+    /// </summary>
+    static void KeepHome(World world, TownSite site, HubFoundations pads, Plot plot, bool open)
+    {
+        var current = HomeAt(world, site, plot.X, plot.Z);
+        var home = current ?? EarlierHome(world, site, plot);
+        if (home is null) return;
+
+        bool retained = open && (current is null || !Aligned(pads, home, plot));
+        bool sameLot = retained && current is not null;
+        var lane = sameLot ? plot.Lane : null;
+        bool steep = sameLot && (plot.NarrowBank || lane.HasValue) && pads.Recessed(home);
+
+        pads.Include(home.Record, home.Position, home.Rotation, steep);
+        if (retained) pads.KeepSteps(home, home.Record is Corner or Bug, lane);
     }
 
     /// <summary>

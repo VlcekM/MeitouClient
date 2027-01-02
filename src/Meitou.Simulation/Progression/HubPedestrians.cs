@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
@@ -38,19 +39,32 @@ static class HubPedestrians
     /// <summary>
     /// Keep pedestrian behaviour local to these streets, including when a mod places the same civilian template elsewhere.
     /// </summary>
-    internal static TownBuilding? StreetOf(Squad squad) =>
-        squad.TemplateId == Civilian && squad.HomeBuilding is { } home && StreetTier(home).HasValue ? home : null;
+    internal static (Vector3 Position, float? Scatter)? StreetOf(Squad squad)
+    {
+        if (squad.TemplateId != Civilian || squad.HomeBuilding is not { } home) return null;
+        if (Address(home) is not { } street) return null;
+
+        return (home.Position, HubStreets.Scatter(street.Tier, street.Index));
+    }
 
     /// <summary>
     /// A marker's first number is the tier that opens its street.
     /// </summary>
-    internal static int? StreetTier(TownBuilding home)
+    internal static int? StreetTier(TownBuilding home) => Address(home)?.Tier;
+
+    /// <summary>
+    /// Numeric tier and index of a municipal street lamp.
+    /// </summary>
+    static (int Tier, int Index)? Address(TownBuilding home)
     {
         if (!home.InstanceId.StartsWith(Prefix, StringComparison.Ordinal)) return null;
 
         var suffix = home.InstanceId.AsSpan(Prefix.Length);
         int split = suffix.IndexOf('-');
-        return split > 0 && int.TryParse(suffix[..split], out int tier) ? tier : null;
+        if (split <= 0 || !int.TryParse(suffix[..split], out int tier)) return null;
+        if (!int.TryParse(suffix[(split + 1)..], out int index)) return null;
+
+        return (tier, index);
     }
 
     /// <summary>
