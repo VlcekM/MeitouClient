@@ -604,7 +604,7 @@ public sealed class NavWorld
     /// Finds the winning polygon in zone order. Reachability needs only its key, so snapping is left to callers that need the point.
     /// </summary>
     internal bool TryFindPolygon(Vector3 p, float maxDistance, out NavRef polygon, Func<NavRef, bool>? skip = null,
-        float heightSlack = float.PositiveInfinity, bool skipDoors = false)
+        float heightSlack = float.PositiveInfinity, bool skipDoors = false, bool in3D = false)
     {
         polygon = default;
         var zone = WorldLayout.ZoneOf(p.X, p.Z);
@@ -619,11 +619,13 @@ public sealed class NavWorld
                 if (!_slots.TryGetValue(new ZoneCoordinate(zone.X + dx, zone.Y + dz), out int slot)) continue;
 
                 var m = _meshes[slot];
-                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip, skipDoors);
+                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip, skipDoors, in3D);
                 if (poly < 0) continue;
 
-                float y = m.HeightAt(poly, Math.Clamp(p.X, m.BoundsMin.X, m.BoundsMax.X), Math.Clamp(p.Z, m.BoundsMin.Y, m.BoundsMax.Y));
-                float score = d * 4 + Math.Abs(y - p.Y);
+                float y = in3D
+                    ? m.HeightBeside(poly, p.X, p.Z, d)
+                    : m.HeightAt(poly, Math.Clamp(p.X, m.BoundsMin.X, m.BoundsMax.X), Math.Clamp(p.Z, m.BoundsMin.Y, m.BoundsMax.Y));
+                float score = in3D ? ZoneNavMesh.Distance3D(d, y - p.Y) : d * 4 + Math.Abs(y - p.Y);
                 if (score >= bestScore) continue;
 
                 bestScore = score;
@@ -643,26 +645,43 @@ public sealed class NavWorld
 
     /// <summary>
     /// The polygon a path to <paramref name="goal"/> ends on: the one <see cref="TryFindPolygon"/> finds within <see cref="NavQuery.GoalSnap"/>,
-    /// unless that one is on another floor (more than <see cref="NavQuery.GoalFloorSlack"/> above or below the goal) and a polygon on the goal's own
-    /// floor lies nearer the goal in 3D, within <see cref="NavQuery.GoalFloorReach"/> on the XZ plane. The original takes the goal face as the
-    /// closest point in 3D (docs/game/pathfinding.md, "Geometry and queries"), so a floor straight overhead loses to the goal's own floor beside it, as
-    /// at a row of prisoner cages that cuts the ground floor's mesh under them (#1108). With none within <see cref="NavQuery.GoalSnap"/>, the
-    /// nearest within <see cref="NavQuery.GoalFloorReach"/> (the original's goal box, 300 each way): a move order on ground the mesh leaves out (a
-    /// steep slope, a rock) walks to its edge instead of being dropped (#1421).
+    /// unless that one is more than a step (<see cref="NavQuery.GoalStep"/>) above or below the goal and a polygon on the goal's own floor (within
+    /// <see cref="NavQuery.GoalFloorSlack"/>) lies nearer the goal in 3D, within <see cref="NavQuery.GoalFloorReach"/> on the XZ plane. The original
+    /// takes the goal face as the closest point in 3D (docs/game/pathfinding.md, "Geometry and queries"), so a floor straight overhead loses to the
+    /// goal's own floor beside it, as at a row of prisoner cages that cuts the ground floor's mesh under them (#1108), and a stair under a roof's edge
+    /// loses to the roof (#4851). With none within <see cref="NavQuery.GoalSnap"/>, the nearest within <see cref="NavQuery.GoalFloorReach"/> (the
+    /// original's goal box, 300 each way): a move order on ground the mesh leaves out (a steep slope, a rock) walks to its edge instead of being
+    /// dropped (#1421).
     /// </summary>
     public bool TryFindGoalPolygon(Vector3 goal, out NavRef polygon, out Vector3 snapped)
     {
         if (!TryFindPolygon(goal, NavQuery.GoalSnap, out polygon, out snapped)
                 && !TryFindPolygon(goal, NavQuery.GoalFloorReach, out polygon, out snapped, heightSlack: NavQuery.GoalFloorReach))
             return false;
-        if (MathF.Abs(snapped.Y - goal.Y) <= NavQuery.GoalFloorSlack) return true;
 
-        // On another floor: a polygon on the goal's own floor wins while it is nearer the goal than the other floor's point.
-        float other = Vector3.Distance(snapped, goal);
-        if (TryFindPolygon(goal, MathF.Min(other, NavQuery.GoalFloorReach), out var own, out var ownPoint, heightSlack: NavQuery.GoalFloorSlack)
-                && Vector3.Distance(ownPoint, goal) < other)
-            (polygon, snapped) = (own, ownPoint);
+        var found = PointOn(polygon, goal);
+        if (MathF.Abs(found.Y - goal.Y) <= NavQuery.GoalStep) return true;
+
+        // On another floor or a stair: a polygon on the goal's own floor wins while it is nearer the goal than that one.
+        float other = Vector3.Distance(found, goal);
+        float reach = MathF.Min(other, NavQuery.GoalFloorReach);
+        if (!TryFindPolygon(goal, reach, out var own, heightSlack: NavQuery.GoalFloorSlack, in3D: true)) return true;
+
+        var ownPoint = PointOn(own, goal);
+        if (Vector3.Distance(ownPoint, goal) < other) (polygon, snapped) = (own, ownPoint);
+
         return true;
+    }
+
+    /// <summary>
+    /// The point of the polygon (seen from above) nearest to p, beside it at the edge's own height (<see cref="ZoneNavMesh.HeightBeside"/>).
+    /// </summary>
+    Vector3 PointOn(NavRef polygon, Vector3 p)
+    {
+        var m = _meshes[polygon.Zone];
+        return m.Contains(polygon.Polygon, p.X, p.Z)
+            ? new Vector3(p.X, m.HeightAt(polygon.Polygon, p.X, p.Z), p.Z)
+            : OutlinePoint(m, polygon.Polygon, p);
     }
 
     /// <summary>
