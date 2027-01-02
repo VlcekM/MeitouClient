@@ -894,7 +894,10 @@ Watchtower's door stair (18.35 `27-`/`29-`, 47.16 `2425-`) lies under its mask's
 about two steps lower (373).
 <a id="welded-joins"></a>**Welded joins** (engine choice, `InteriorSeamWeld`): each corner of an interior edge linked to an exterior polygon
 moves onto that polygon's facing edge (its nearer end within `HullJoinDistance` in plan, else the nearest point of it), when within the climb in
-height and every interior polygon at the corner stays convex; exterior corners never move (tiles and zones share them). The two meshes are
+height and every interior polygon at the corner stays convex; exterior corners never move (tiles and zones share them), and an interior corner on a
+border line of the zone never leaves that line: moved off it, its edge is no border edge any more and the next zone's part of the floor does not link
+to it. **Observed** (#4859, Universal Wasteland Expansion, Watchtower `26.29:635-Bandits Expansion-INGAME`, whose doorway lies on the border of 26.29 and
+27.29): the corner at the doorway moved 0.9 off the border and no path led in or out. The two meshes are
 cut at one surface but outlined apart: on that stair the exterior's last edge and the interior's first stood 1..2 apart in plan and 3.9 apart in
 height at one end. The original cuts both with the same planes. **Observed** (`navmesh --base`, 18.35, 20.32, 47.16): 132 of 136 corners
 offered moved, by 4.2 at most.
