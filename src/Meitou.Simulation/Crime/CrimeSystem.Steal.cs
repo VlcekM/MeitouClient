@@ -319,7 +319,7 @@ public sealed partial class CrimeSystem
     /// carries"), so it is the squad living there of that template (<see cref="Locks.FixtureRegistry.ResidentsTemplate"/>), the last made of them
     /// when several are. Null: none of that template lives there (nobody, or only housemates of another template).
     /// </summary>
-    static Factions.Squad? ResidentSquad(World world, string building)
+    internal static Factions.Squad? ResidentSquad(World world, string building)
     {
         Factions.Squad? resident = null;
         foreach (var squad in world.Squads.All)
