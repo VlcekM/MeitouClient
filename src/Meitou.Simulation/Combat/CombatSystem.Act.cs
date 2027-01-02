@@ -38,7 +38,12 @@ public sealed partial class CombatSystem
     /// 10/11 set 0 at <c>0x14060dacd</c>, <b>Verified</b>). Such a target is never led or counted as fleeing. A shooter is not in it
     /// (<see cref="SteerState.Target"/>).
     /// </summary>
-    internal static bool InFightMode(CharacterCold? c) => c is { InCombat: true, Steer: { Target: >= 0, ChaseTarget: < 0 } };
+    internal static bool InFightMode(CharacterCold? c) => c is { InCombat: true } && SteersToFight(c);
+
+    /// <summary>
+    /// The steering's half of <see cref="InFightMode"/>: at somebody, on no path chase. No think, move or act writes it.
+    /// </summary>
+    static bool SteersToFight(CharacterCold? c) => c is { Steer: { Target: >= 0, ChaseTarget: < 0 } };
 
     /// <summary>
     /// The weapon's <c>indoors mod</c> (CharStats <c>+0x28</c>) while the fighter is indoors (<see cref="CloseQuarters"/>), else 0
@@ -1812,10 +1817,11 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Where target <paramref name="t"/> will be when <see cref="StartAttack"/> measures reach: its last position, led by
-    /// <see cref="CombatTuning.AimLeadSeconds"/> while not in a melee fight (<see cref="InFightMode"/>).
+    /// <see cref="CombatTuning.AimLeadSeconds"/> while not in a melee fight (<see cref="InFightMode"/>, its fight as <see cref="_inFight"/> has it:
+    /// the target's own Act may end it meanwhile).
     /// </summary>
-    static Vector3 AimOf(ReadOnlySpan<CharacterHot> prev, int t, CharacterCold? tc) =>
-        CombatTuning.Aim(prev[t].Position, prev[t].Velocity, InFightMode(tc));
+    Vector3 AimOf(ReadOnlySpan<CharacterHot> prev, int t, CharacterCold? tc) =>
+        CombatTuning.Aim(prev[t].Position, prev[t].Velocity, _inFight[t] && SteersToFight(tc));
 
     /// <summary>
     /// Whether fighter <paramref name="i"/> has enough room from non-enemies to ask for an attack slot (<c>FUN_14060c670</c>,

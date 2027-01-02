@@ -10,6 +10,13 @@ namespace Meitou.Simulation.Combat;
 public sealed partial class CombatSystem
 {
     /// <summary>
+    /// Whether each slot's running task was aggressive (<see cref="Ai.TaskAggression.OfTask"/>) as the schedule copied the states
+    /// (<see cref="CopyStates"/>), for <see cref="ThreatLevel"/>: a threat's own think may start another task in the same parallel phase. Derived
+    /// each tick, not hashed.
+    /// </summary>
+    bool[] _aggressiveTask = [];
+
+    /// <summary>
     /// Self preservation's desire for a character (goal 32, AI slot 17 <c>FUN_140599d20</c>, <b>Verified</b>; docs/game/combat.md "Fight lifecycle
     /// and orders"): 1 while a threat stands within <see cref="RetaliationSystem.ImmediateReach"/> (Character <c>+0x2b0</c>, <c>iAmBeingMeleeAttacked
     /// immediate</c>), else 0.7 while one of positive aggression stands within <see cref="RetaliationSystem.SelfDefenceReach"/>, else 0. The threats
@@ -52,7 +59,7 @@ public sealed partial class CombatSystem
             // The 0.7 band wants the threat's running task aggressive (status +0xa0): a witnessed culprit not fighting may have none. Meitou fix: a
             // kidnapper carrying off one of this character's faction (Kidnap.KidnapRescue) or a provoked attacker (World.StealthKoRetaliationFix)
             // counts too.
-            bool calm = !c.InCombat && Ai.TaskAggression.OfTask(c) <= 0 && !Kidnap.KidnapRescue.CarriesOff(world, c, me.Faction)
+            bool calm = !c.InCombat && !_aggressiveTask[a] && !Kidnap.KidnapRescue.CarriesOff(world, c, me.Faction)
                 && !senses.IsProvoked(id, world.Tick);
             if (!immediate && calm) continue;
 
