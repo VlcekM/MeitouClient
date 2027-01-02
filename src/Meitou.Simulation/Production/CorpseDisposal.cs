@@ -156,7 +156,7 @@ public static class CorpseDisposal
         if (m.Owner >= 0 && m.Owner == carrier.Faction) return true;
 
         var town = m.Site >= 0 ? CampaignTown.OfSite(m.Site) : m.Wild >= 0 ? CampaignTown.OfNest(m.Wild) : CampaignTown.None;
-        return world.Fixtures.CanUseGathered(world, carrier, m.Owner, new FixtureRegistry.UsedBuilding(town, m.Site, m.Building, m.Inside, false));
+        return world.Fixtures.CanUse(world, carrier, m.Owner, new FixtureRegistry.UsedBuilding(town, m.Site, m.Building, m.Inside, false));
     }
 
     /// <summary>

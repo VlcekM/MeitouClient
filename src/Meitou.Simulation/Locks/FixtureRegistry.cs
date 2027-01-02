@@ -3216,7 +3216,7 @@ public sealed partial class FixtureRegistry
 
         if (skip?.Invoke(f) == true) return false;
 
-        return faction >= 0 && f.Owner == faction || carrier.IsPlayer || CanUseGathered(world, carrier, f);
+        return faction >= 0 && f.Owner == faction || carrier.IsPlayer || CanUse(world, carrier, f);
     }
 
     /// <summary>

@@ -999,7 +999,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         bool any = false;
         foreach (var f in cages)
         {
-            if (!world.Fixtures.CanUseGathered(world, who, f)) continue;
+            if (!world.Fixtures.CanUse(world, who, f)) continue;
             if (OccupantSlot(world, f) < 0) return false;
             any = true;
         }
