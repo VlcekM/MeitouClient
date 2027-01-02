@@ -1770,6 +1770,9 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   owner left it, or that has none (a new game, an old save), gets its first leader still in it, else its first seat a player plays, else its first bound player
   id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
   ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
+- **Member lists.** A bound player has no seat, so no name, until they join after a load (`WorldSnapshot.Players` lists seats only). The Faction
+  tab's lists and every player count add them from `HumanFactionView.HumanMembers` (`SquadPanel.PlayersOf`), as the number "Not online since the
+  server started". Only (0) is a faction no player belongs to. **Observed** on a local Clans server restarted from a save with two bound players.
 - **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`, demotion withdrawing any pending invitations they sent), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader).
   The server host can also [recover ownership](replication.md#identity) for a connected member. The owner and leaders invite players (`ClanInviteCommand`),
   assign squad control (`SquadControlCommand`, for any non-owner member and offline controllers), and declare war

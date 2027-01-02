@@ -240,7 +240,7 @@ internal sealed class OverviewCoalitionPanel
     static void DrawCoalitionSummary(KitCanvas canvas, WorldSnapshot snap, CoalitionView coal, float x, float y, float w, float s)
     {
         int totalPlayers = 0;
-        for (int i = 0; i < coal.Members.Count; i++) totalPlayers += CountPlayers(snap, coal.Members[i]);
+        for (int i = 0; i < coal.Members.Count; i++) totalPlayers += SquadPanel.PlayersOf(snap, coal.Members[i]);
 
         string summary = Loc.Tr("{1} factions · {2} players · Invite factions from the Relations list", coal.Members.Count, totalPlayers);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(summary, w, 11.5f * s), x, y, 11.5f * s, canvas.Tokens.BrassLight);
@@ -279,7 +279,7 @@ internal sealed class OverviewCoalitionPanel
 
         string name = player.ShownFactionName(fac) ?? "";
         if (fac == coal.LeadFaction) name += " · " + Loc.Tr("Lead");
-        int players = CountPlayers(snap, fac);
+        int players = SquadPanel.PlayersOf(snap, fac);
         string meta = Loc.Tr("{1}p", players);
 
         float rightEdge = rowR.X + rowR.Width - 6f * s;
@@ -552,7 +552,7 @@ internal sealed class OverviewCoalitionPanel
             }
 
             string name = player.ShownFactionName(fac) ?? "";
-            string stat = Loc.Tr("{1}p", CountPlayers(snap, fac));
+            string stat = Loc.Tr("{1}p", SquadPanel.PlayersOf(snap, fac));
             if (kos > 0) stat += "  ·  " + Loc.Tr("{1} KO", kos);
             if (fac == leader) stat = Loc.Tr("War lead") + "  ·  " + stat;
 
@@ -582,8 +582,8 @@ internal sealed class OverviewCoalitionPanel
         }
 
         var (sideA, sideB) = DiplomacySection.ComputeBelligerents(snap, own, _declareWarTarget);
-        int playersA = sideA.Sum(f => Math.Max(1, CountPlayers(snap, f)));
-        int playersB = sideB.Sum(f => Math.Max(1, CountPlayers(snap, f)));
+        int playersA = sideA.Sum(f => Math.Max(1, SquadPanel.PlayersOf(snap, f)));
+        int playersB = sideB.Sum(f => Math.Max(1, SquadPanel.PlayersOf(snap, f)));
 
         // Dim backdrop across the Faction tab
         canvas.Renderer.Rect(tabBounds, new Vector4(0.03f, 0.02f, 0.02f, 0.72f), 4f * s);
@@ -687,29 +687,15 @@ internal sealed class OverviewCoalitionPanel
     static void DrawForceParityBar(KitCanvas canvas, WorldSnapshot snap, IReadOnlyList<int> sideA, IReadOnlyList<int> sideB, UiRect r)
     {
         int pA = 0;
-        for (int i = 0; i < sideA.Count; i++) pA += Math.Max(1, CountPlayers(snap, sideA[i]));
+        for (int i = 0; i < sideA.Count; i++) pA += Math.Max(1, SquadPanel.PlayersOf(snap, sideA[i]));
         int pB = 0;
-        for (int i = 0; i < sideB.Count; i++) pB += Math.Max(1, CountPlayers(snap, sideB[i]));
+        for (int i = 0; i < sideB.Count; i++) pB += Math.Max(1, SquadPanel.PlayersOf(snap, sideB[i]));
         float fracA = (float)pA / Math.Max(1, pA + pB);
 
         canvas.Renderer.Rect(r, UiTokens.Rgba(12, 9, 8, 0.95f), 2f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
         float wA = r.Width * fracA;
         if (wA > 1f) canvas.Renderer.Rect(new UiRect(r.X, r.Y, wA, r.Height), CoalitionGold, 2f);
         if (r.Width - wA > 1f) canvas.Renderer.Rect(new UiRect(r.X + wA, r.Y, r.Width - wA, r.Height), canvas.Tokens.BadBright, 2f);
-    }
-
-    /// <summary>
-    /// Counts seated players belonging to <paramref name="faction"/>.
-    /// </summary>
-    static int CountPlayers(WorldSnapshot snap, int faction)
-    {
-        int n = 0;
-        for (int i = 0; i < snap.Players.Count; i++)
-        {
-            if (snap.Players[i].Faction == faction) n++;
-        }
-
-        return n;
     }
 
     /// <summary>

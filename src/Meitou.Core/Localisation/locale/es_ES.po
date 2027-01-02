@@ -9442,6 +9442,9 @@ msgstr "Facciones de jugadores"
 msgid "No players currently seated."
 msgstr "No hay jugadores conectados actualmente."
 
+msgid "Not online since the server started"
+msgstr "Sin conectarse desde el inicio del servidor"
+
 msgid "Away"
 msgstr "Ausente"
 

@@ -9418,6 +9418,9 @@ msgstr "Фракції гравців"
 msgid "No players currently seated."
 msgstr "Зараз жоден гравець не на місці."
 
+msgid "Not online since the server started"
+msgstr "Не в мережі від запуску сервера"
+
 msgid "Away"
 msgstr "Відійшов"
 

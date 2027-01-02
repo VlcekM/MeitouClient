@@ -10251,6 +10251,9 @@ msgstr "玩家派系"
 msgid "No players currently seated."
 msgstr "当前没有玩家加入此派系。"
 
+msgid "Not online since the server started"
+msgstr "服务器启动后未上线"
+
 msgid "Away"
 msgstr "离开"
 
