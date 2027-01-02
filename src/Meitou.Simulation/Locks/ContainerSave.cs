@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Meitou.Data.Fcs;
 using Meitou.Data.Save;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Saving;
@@ -39,6 +40,11 @@ public static class ContainerSave
     public static string? KeyOf(Fixture f, string building) =>
         f.Id.Length > building.Length + 1 && f.Id[building.Length] == '/' && f.Id.StartsWith(building, StringComparison.Ordinal) ? KeyPrefix
                 + f.Id[(building.Length + 1)..] : null;
+
+    /// <summary>
+    /// Whether a building's state holds a container's contents.
+    /// </summary>
+    internal static bool Holds(FcsRecord house) => house.Strings.Keys.Any(k => k.StartsWith(KeyPrefix, StringComparison.Ordinal));
 
     /// <summary>
     /// The contents as text; null when the grid is empty.

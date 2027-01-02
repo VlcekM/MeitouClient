@@ -1064,8 +1064,8 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   own (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code).
   The original keeps a loaded entry as it is saved (**Observed**, harness: a Meitou-written interior of 242 objects and 36 groups loaded and saved
   again came back with the same ids, handles and values, `usagenode_<k>` added).
-- Meitou (`Saving/InteriorSave`) writes a house's interior this way when one of its layout's cages holds a prisoner or one of its machines is
-  no longer as it was made (Town machines, above), and its state has no `serialised interior` 1 (a zone file Meitou
+- Meitou (`Saving/InteriorSave`) writes a house's interior this way when one of its layout's cages holds a prisoner, one of its machines is
+  no longer as it was made (Town machines, above) or one of its containers holds goods, and its state has no `serialised interior` 1 (a zone file Meitou
   made): a standing house that was neither bought nor furnished anew by an override, nor is the player's. The locks are
   the fixtures' (else the house's `meitou lock <i>`), an empty slot's `respawn time` its due hour, new handles take the slots after the
   zone's last, and the machine and furniture-inventory writers then fill the entries as they do the original's. A group's height is taken
@@ -1074,6 +1074,11 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   49 objects and 19 groups and the police station's are written, a reload registers the same fixtures, occupants and container items, and
   a second save writes the same file; (harness) the original loads it with the prisoner "Locked (lvl: 22)", still held an hour later, and
   the shop's chest holding the 3 stacks Meitou saved.
+- An interior the original makes again has empty containers (**Observed**, 1.0.65 live, a new Meitou game saved in Stack with the goods only under
+  `meitou container`: 330 containers, 1 with an item, the traders' purses as saved). Loading does not fill them: with only the platoons' `inventory
+  refresh time` set to the past the traders' containers were filled at the load (109 with goods), the residents' stayed empty; left alone, the
+  traders' came with the next restock a day later. With the interior written the original shows each container as saved (Stack and Squin, 536 of 537; a well fills itself, also in a save of the original).
+  `FurnitureInventorySave.WriteLeft` moves the goods an older Meitou save holds for a town that is not registered now into the entries too.
 - A ruin (`destroyed` true) has no entry inside it: no state names it as `isInsideBuilding` (**Observed**, five
   saves); its `internalbuildings-<k>` handles may name objects that are gone, their slots kept in the slot list
   ([ruins](../game/buildings-production.md#ruined-by-residents)). Meitou (`Saving/RuinSave`): a capture removes each entry inside a town building the
@@ -1162,7 +1167,7 @@ does not name that have a level state and stand inside no building (`SaveZoneBui
 inside another is not added, since a save takes those out of a ruin, a bought house and a home furnished anew; a level state whose handle slot a state of the file holds is written without its
 handle) and makes
 the missing ones from the level data as above, with `town` set to the save's town state `hand` and a new save's town states taking their level `hand`; it writes no
-`serialised interior` but on a ruin's state and on a house that holds a prisoner in one of its layout's cages or a machine no longer as it was made, whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
+`serialised interior` but on a ruin's state and on a house that holds a prisoner in one of its layout's cages, a machine no longer as it was made or goods in a container, whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
 saved platoons). A load lays each town building whose saved state names an interior layout out with the saved interior and exterior names (the original generated
 the saved furniture from them; **Observed** headless, one game: 972 such buildings, 117 named otherwise than Meitou's housing, all laid out with the saved names), and a
 save writes them back. A file that lacks level buildings comes from an import (it keeps the removals and the player's buildings only, [Importing a game](#importing-a-game-savemanagerimportgame-fun_140378a30)), from a save made

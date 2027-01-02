@@ -17,10 +17,10 @@ namespace Meitou.Simulation.Saving;
 /// place is an entry of its own in the zone's building list (id <c>&lt;n&gt;-zone&lt;X&gt;.&lt;Y&gt;-INGAME</c>) with a GAMESTATE_BUILDING and a
 /// handle, each loose-item group an entry with an ITEM_PLACEMENT_GROUP, and the house's state has <c>serialised interior</c> 1 and names the
 /// furniture by <c>internalbuildings-&lt;k&gt;</c>. A zone file Meitou made has none of it (the original makes the interior again from the layout
-/// names), so nothing there can name a cage or hold a machine's state: a house with a prisoner in one of its cages, or with a machine that is no
-/// longer as it was made (<see cref="MachineSave.Differs"/>), is written whole, and the prisoner's <c>in what</c> names the cage's entry
-/// (<see cref="HeldSave"/>). The machine and furniture-inventory writers after it fill the new entries as they do the original's. A nest's cage that
-/// holds somebody gets an entry the same way (<see cref="WriteNestCages"/>).
+/// names), so nothing there can name a cage or hold a machine's state or a container's goods: a house with a prisoner in one of its cages, with a
+/// machine that is no longer as it was made (<see cref="MachineSave.Differs"/>) or with goods in a container (<see cref="Stocked"/>) is written
+/// whole, and the prisoner's <c>in what</c> names the cage's entry (<see cref="HeldSave"/>). The machine and furniture-inventory writers after it
+/// fill the new entries as they do the original's. A nest's cage that holds somebody gets an entry the same way (<see cref="WriteNestCages"/>).
 /// </summary>
 public sealed class InteriorSave
 {
@@ -53,10 +53,10 @@ public sealed class InteriorSave
     readonly Dictionary<string, string> _entryIds = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Writes the interior of each house that has none saved and holds a prisoner in one of its layout's cages or a changed machine
-    /// (<see cref="ChangedMachines"/>), then adds each such cage's entry state to <paramref name="buildings"/> under the cage's fixture id, its lock
-    /// as it is now, and names it on the prisoners whose records the capture leaves as read. After the buildings' own states, before the machines'
-    /// and the furniture inventories'.
+    /// Writes the interior of each house that has none saved and holds a prisoner in one of its layout's cages, a changed machine
+    /// (<see cref="ChangedMachines"/>) or goods in a container (<see cref="Stocked"/>), then adds each such cage's entry state to
+    /// <paramref name="buildings"/> under the cage's fixture id, its lock as it is now, and names it on the prisoners whose records the capture
+    /// leaves as read. After the buildings' own states, before the machines' and the furniture inventories'.
     /// </summary>
     public void Write(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, ulong seed)
     {
@@ -65,6 +65,7 @@ public sealed class InteriorSave
         var houses = cages
             .Concat(Pieces(data, ChangedMachines(world)))
             .Select(p => p.House)
+            .Concat(Stocked(data, buildings))
             .Distinct()
             .ToList();
         if (houses.Count == 0) return;
@@ -133,6 +134,16 @@ public sealed class InteriorSave
             .Select(m => m.Site[ProductionSystem.TownWorkPrefix.Length..])
             .Where(key => key.Contains('/'))
             .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The town buildings with goods in a container: their states hold Meitou's key of its contents (<see cref="ContainerSave"/>), written for the
+    /// registered ones just before, or left there by an older Meitou save. The original does not know the key, and an interior it makes again
+    /// starts with empty containers: a shop is filled only at its next restock, a resident's home never (docs/game/economy.md "Building shops").
+    /// </summary>
+    static IEnumerable<TownBuilding> Stocked(PopulationData data, Dictionary<string, FcsRecord> buildings) =>
+        data.Sites
+            .SelectMany(s => s.Buildings)
+            .Where(b => buildings.TryGetValue(b.Key, out var house) && ContainerSave.Holds(house));
 
     /// <summary>
     /// The layout object of each id with the town building whose layout places it (the id is the building's key, "/" and the object's place).
