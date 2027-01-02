@@ -1417,6 +1417,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixHeadTurnBack { get; set; } = true;
     /// <summary>
+    /// On Windows, let the input method take keys only while editing text (Fixes settings, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool FixImeOutsideTextFields { get; set; } = true;
+    /// <summary>
     /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
     /// supplied (Fixes settings; on by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
     /// </summary>

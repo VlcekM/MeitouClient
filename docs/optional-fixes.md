@@ -3,6 +3,13 @@
 Original behaviour that is faithful but reads as a bug. Each entry gets a setting on the Fixes page that changes it (off keeps the
 original's behaviour), or is to get one.
 
+## Windows input methods during play (#4922)
+
+- **Original** (**Observed** in [#4922](https://github.com/VlcekM/MeitouClient/issues/4922)): after Shift switches a Chinese input method
+  into composition mode, movement keys can open the candidate list and never reach the game.
+- **Fix** ("IME only in text fields", `UserConfig.FixImeOutsideTextFields`, Windows only, on by default): the game window releases its
+  input context outside text fields and restores it for typing. Leaving a field for gameplay cancels any unfinished composition.
+
 ## Long patrols on servers
 
 - **Original** ([patrol task](game/factions-squads-towns.md#off-screen-world)). Saved homeless squads have no home tether.

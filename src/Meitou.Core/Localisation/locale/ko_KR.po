@@ -18704,3 +18704,9 @@ msgstr "최대 기절 시간(분)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1배속 기준 기절 타이머의 최대 시간(분)(0: 제한 없음). 회복 혼수상태와 출혈 기절은 그대로 적용됩니다."
+
+msgid "IME only in text fields"
+msgstr "텍스트 입력란에서만 IME 사용"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "게임 중 Windows 입력기가 이동 키와 단축키 입력을 가로채지 않도록 합니다."

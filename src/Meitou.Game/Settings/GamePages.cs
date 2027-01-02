@@ -1459,6 +1459,14 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     void DisplayFixes(List<SettingsMenu.Entry> result)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            result.Add(new("IME only in text fields",
+                "Keeps the Windows input method from intercepting movement keys and shortcuts while you play.",
+                Toggle: new("IME only in text fields", () => menu.Config.FixImeOutsideTextFields,
+                    v => menu.Config.FixImeOutsideTextFields = v, Remaster: true, OnOff: true)));
+        }
+
         result.Add(new("Head turns back",
             "Characters look forward again after finishing a conversation or looking at something, instead of keeping their head twisted sideways.",
             Toggle: new("Head turns back", () => menu.Config.FixHeadTurnBack, v => menu.Config.FixHeadTurnBack = v, Remaster: true, OnOff: true)));

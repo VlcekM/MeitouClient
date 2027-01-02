@@ -2158,6 +2158,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// Whether the expanded settings panel has a field accepting characters through <see cref="TextInput"/>.
+    /// </summary>
+    internal bool TakesText => Modal && (PresetNaming.Open || ActiveChoice?.Filter is not null || Search.Focused || ModsPage.FilterFocused
+        || Page == ControlsPageIndex && KeybindOverview.Filter.Focused || TextEdit.Editing is not null || EditingNumber is not null);
+
+    /// <summary>
     /// A typed character: to the preset name dialog, drop-down filter, search box or a typed value (digits and the number's signs).
     /// </summary>
     public void TextInput(char value)
@@ -2484,6 +2490,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.FixDoorBreak = Config.FixAmbienceSuffix = Config.FixWindStop = true;
         Player.Frontend.FixLoadButton = Config.FixLoadButton = true;
         Config.FixHeadTurnBack = true;
+        Config.FixImeOutsideTextFields = true;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;

@@ -19286,3 +19286,9 @@ msgstr "最大昏迷时长（分钟）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1倍速下的最大击晕计时上限（分钟，0：无上限）。恢复昏迷和失血昏迷仍按原规则生效。"
+
+msgid "IME only in text fields"
+msgstr "仅在文本框中启用输入法"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "防止 Windows 输入法在游戏中拦截移动键和快捷键。"
