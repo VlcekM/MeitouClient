@@ -385,7 +385,22 @@ public static partial class SaveCapture
         WriteSavedNpcs(builder, world, data, options, clock, buildings, races);
         var fresh = WriteFreshNpcs(builder, world, data, options, clock, buildings, races, loaded);
         WriteMarks(builder.Game, world, loaded, fresh);
+        WriteOwnedHomes(builder.Game);
         return fresh;
+    }
+
+    /// <summary>
+    /// Every platoon with a home building has it in its owned list, as every one the original writes has (docs/formats/save.md "NPC platoons"): the
+    /// original's load does not add it, and without it the residents do not use their home's furniture. Platoons made by Meitou have none yet, here
+    /// or from an older Meitou save.
+    /// </summary>
+    static void WriteOwnedHomes(SaveGame game)
+    {
+        foreach (var platoon in game.Platoons)
+        {
+            var home = Hand.Read(platoon.Record, "homebuilding");
+            if (home.Type == (int)FcsRecordType.Building && !Owns(platoon.Record, home)) WriteOwned(platoon.Record, home, home);
+        }
     }
 
     /// <summary>
@@ -2135,6 +2150,18 @@ public static partial class SaveCapture
             foreach (string part in (string[])["C", "CS", "I", "S", "TYPE"]) record.Ints.Remove(Owned(k) + part);
         for (int k = 0; k < kept.Count; k++) kept[k].Write(record, Owned(k));
         record.Ints["owned stuff count"] = kept.Count;
+    }
+
+    /// <summary>
+    /// Whether a platoon's owned list names <paramref name="building"/>.
+    /// </summary>
+    static bool Owns(FcsRecord record, Hand building)
+    {
+        int count = record.Ints.GetValueOrDefault("owned stuff count");
+        for (int k = 0; k < count; k++)
+            if (Hand.Read(record, Owned(k)) == building) return true;
+
+        return false;
     }
 
     /// <summary>

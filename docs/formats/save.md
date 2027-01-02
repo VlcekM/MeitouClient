@@ -888,6 +888,12 @@ PLATOON keys (**Verified**):
   slaves obeying that squad (`SlaveMaster`), keeping read entries the save still holds whose master it does not know (a character it did not write,
   or a slave still waiting for its listed master); at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
   handle, which decides only for an unlisted slave or one whose listing platoon is gone.
+- A platoon with a `homebuilding` of type 0 owns it: `owned stuff count` 1 and `owned0` the same handle; one without has 0 (**Observed**: 6563 and 3915
+  platoons of saves the original wrote, no exception). The load (`FUN_140624640`) restores the list as it is saved and does not add the home. With the home
+  missing from it (**Observed** live in Stack, 1.0.65, one save with only these keys changed, against an original save): residents on 43 Staying home
+  stand in the middle of the house instead of operating its furniture, the church's staff do not stay home at all, and when the player buys the house the
+  one at home stays in it, aimless, while the squad loses its home all the same. An entry naming another building does the same as none; the price and a
+  shop's window do not change. Meitou adds the missing entry to every platoon it saves (`SaveCapture.WriteOwnedHomes`), an older Meitou save's too.
 - A platoon moved out of a house the player bought, or a code mod took over or ruined: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and
   `hometown` as they were (**Observed**: Squin's `Shek Kingdom_15`, the Longhouse's residents, has the Longhouse as `homebuilding` and `owned0`,
