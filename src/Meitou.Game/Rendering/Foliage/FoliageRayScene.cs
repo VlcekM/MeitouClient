@@ -241,7 +241,9 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     }
 
     /// <summary>
-    /// Scans <paramref name="groups"/> on a background worker using <paramref name="scratch"/> and writes winning big/small candidates.
+    /// Scans <paramref name="groups"/> on a background worker using <paramref name="scratch"/> and writes winning big/small candidates: at most
+    /// <paramref name="bigLimit"/> big ones, and small ones up to <paramref name="smallLimit"/> of both together. They come unordered without
+    /// <paramref name="sortTop"/>, so the scene must have room for all of them: what it cut would be any of them, the nearest tree as well.
     /// </summary>
     public static void RunGatherPair(List<GatherGroup> groups, GatherScratch scratch, Vector3 eye,
         float bigMinRadius, float smallMinRadius, float smallMinAngle, float smallSlack, RayLodView lod,
@@ -270,7 +272,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
         }
 
         if (bigLimit > 0) EmitTopSnapshot(groups, scratch.Hits, scratch.Orders, bigInto, lod, bigLimit, sortTop);
-        if (smallLimit > 0) EmitTopSnapshot(groups, scratch.SmallHits, scratch.SmallOrders, smallInto, lod, smallLimit, sortTop);
+        int smallRoom = smallLimit - bigInto.Count;
+        if (smallRoom > 0) EmitTopSnapshot(groups, scratch.SmallHits, scratch.SmallOrders, smallInto, lod, smallRoom, sortTop);
     }
 
     /// <summary>
@@ -317,6 +320,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     /// Collects both big (<paramref name="bigMinRadius"/> and above, nearest first) and small (<paramref name="smallMinRadius"/> up to
     /// <paramref name="bigMinRadius"/>, at least <paramref name="smallMinAngle"/> angular radius with <paramref name="smallSlack"/> travel slack,
     /// largest on screen first) instances within <paramref name="range"/> of <paramref name="eye"/> in a single pass over ready zones. Render thread.
+    /// The limits and the order are <see cref="RunGatherPair"/>'s.
     /// </summary>
     public void InstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
@@ -334,7 +338,8 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
 
         ScanZonesPair(eye, range, (bigMinRadius, smallMinRadius, smallMinAngle, smallSlack), drawn, zoneMargin);
         if (bigLimit > 0) EmitTop(_hits, _orders, bigInto, lod, bigLimit, sortTop);
-        if (smallLimit > 0) EmitTop(_smallHits, _smallOrders, smallInto, lod, smallLimit, sortTop);
+        int smallRoom = smallLimit - bigInto.Count;
+        if (smallRoom > 0) EmitTop(_smallHits, _smallOrders, smallInto, lod, smallRoom, sortTop);
     }
 
     /// <summary>
