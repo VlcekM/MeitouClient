@@ -45,7 +45,7 @@ public interface ISeatInterest
     IReadOnlySet<string>? ShownInteriors { get; set; }
 
     /// <summary>
-    /// Whether the storages' own put and take levels count: the host sets it from the UI mode each frame.
+    /// Whether the storages' own put and take levels count: the host sets it each frame (<see cref="GameHost.StorageLevelsCount"/>).
     /// </summary>
     bool StorageLevelsApply { get; set; }
 

@@ -815,7 +815,7 @@ internal sealed class MeitouStatsWindow
     {
         int id = (int)stat;
         float baseVal = lead?.AllSkills.ElementAtOrDefault(id) ?? 0f;
-        int baseInt = float.IsFinite(baseVal) ? (int)MathF.Floor(baseVal) : 0;
+        int baseInt = float.IsFinite(baseVal) ? (int)baseVal : 0;   // cut towards zero like the panel's lines
         float xpFrac = float.IsFinite(baseVal) ? Math.Clamp(baseVal - MathF.Floor(baseVal), 0f, 1f) : 0f;
 
         int delta = 0;
@@ -823,7 +823,7 @@ internal sealed class MeitouStatsWindow
         {
             float effVal = effList[id];
             if (float.IsFinite(effVal) && MathF.Abs(effVal - baseVal) >= 0.001f)
-                delta = (int)MathF.Floor(effVal) - baseInt;
+                delta = (int)effVal - baseInt;
         }
 
         float raceMult = lead?.SkillXpMultipliers.ElementAtOrDefault(id) ?? 1f;

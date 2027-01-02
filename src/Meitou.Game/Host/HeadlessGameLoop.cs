@@ -501,7 +501,7 @@ sealed class HeadlessGameLoop(GameHost host)
             cameraMods.Apply(host.Camera, dt, free, isCinemaActive: false, isPhotoModeActive: false, cinematicView: free);
         }
         host.Session.ViewEye = null;
-        host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
+        host.Session.StorageLevelsApply = host.StorageLevelsCount;
 
         host.CameraSync.SendFocus();
         host.Sandbox.SandboxFollowCamera();
