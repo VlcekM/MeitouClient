@@ -3672,11 +3672,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The resident squad that owns a cage's building; -1 when its owner has no squad living there (caging then changes no owner,
-    /// <see cref="TakesSlave"/>).
+    /// The squad that owns the slaves of a cage's building: its resident squad (<see cref="CrimeSystem.ResidentSquad"/>, the residents hand
+    /// <c>FUN_140330600</c> gives the slave to, <b>Verified</b>), not a housemate (#4930: Rebirth's Cage Guards, not the workmaster living with
+    /// them, whose own list stays short enough to gather more slaves from the cages); else any squad of its owner living there; -1 without one
+    /// (caging then changes no owner, <see cref="TakesSlave"/>).
     /// </summary>
     static int CageMaster(World world, Fixture cage)
     {
+        if (cage.Building is { } building && CrimeSystem.ResidentSquad(world, building) is { } resident && resident.Faction == cage.Owner)
+            return resident.Id;
+
         foreach (var squad in world.Squads.All)
         {
             if (squad.Faction == cage.Owner && (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key == cage.Building)

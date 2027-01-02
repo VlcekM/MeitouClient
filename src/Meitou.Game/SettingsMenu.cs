@@ -1584,7 +1584,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         var names = MonitorNames?.Invoke() ?? [];
         for (int i = 0; i < names.Count; i++) options.Add(Loc.Tr("Monitor {1}: {2}", i + 1, names[i]));
 
-        var choice = new Choice(() => options, () => Config.Monitor < options.Count ? Math.Max(Config.Monitor, 0) : 0, ChooseMonitor);
+        int Chosen() => Config.Monitor > 0 && Rendering.Display.RememberedMonitor.Find(Config, names, false) is { } at && at < options.Count ? at : 0;
+        var choice = new Choice(() => options, Chosen, index => ChooseMonitor(index, names));
         return new(MonitorName, MonitorHint, Choice: choice, Raw: "monitor");
     }
 
@@ -1639,11 +1640,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Chooses the monitor (0 automatic) and moves a full-screen window there.
+    /// Chooses the monitor (0 automatic) of <paramref name="names"/> and moves a full-screen window there.
     /// </summary>
-    void ChooseMonitor(int index)
+    void ChooseMonitor(int index, IReadOnlyList<string> names)
     {
-        Config.Monitor = index;
+        Rendering.Display.RememberedMonitor.Choose(Config, index, names);
         MonitorChanged?.Invoke();
     }
 

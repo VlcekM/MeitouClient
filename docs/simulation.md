@@ -2093,8 +2093,9 @@ gives the whole property as an accepted gift does (`PropertyTransfers.Give`, fre
 stays the dissolved clan's ruin. **Observed** on a local headless server (2026-12-13; new Wanderer game, a clan's Small Shack outpost about 6700
 east of The Hub): founding a clan of the clan's only character dissolved it and ruined the shack; a quicksave wrote it `dissolved` with the site and
 outpost, a server loaded from it kept both the dissolved clan's, and a new player's character walked up and claimed the outpost. No test covers it.
-A claimed ruin is stood up again with Build: it stays complete at full progress with the destroyed flag, so state 71 isBuildingDamaged counts a
-destroyed building the player built as damaged (`RowStates.BuildingDamaged`); without that row 2's list A held and the order ended as it started.
+A claimed ruin is stood up again with Build: it stays complete at full progress with the destroyed flag, as many a town's ruin does in the level
+data, so state 71 isBuildingDamaged counts any destroyed building as damaged (`RowStates.BuildingDamaged`); without that row 2's list A held and
+the order ended as it started.
 **Observed** (2026-12-15, a local headless game in clans mode at 61160, -90440: a seat's Small Shack given to a second clan, that clan dissolved by
 its seat joining the first, the outpost claimed): the Build order on the ruin passed its checks, started and left the builder idle (#2529).
 
@@ -3041,7 +3042,7 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   The capture after the fight is the catchers' own package goals: 167 cuffs (chains) it, 168 lifts it and 112 cages it, the caging
   making it a slave (1) again ([captives](#captives)). A town here is `InOwnTown`'s extent, else no farther
   from its centre than its gate nearest the point plus 100 (Rebirth's gates stand about 1500 out, its radius is 184); without gates, the extent only. A caged slave's master is
-  the resident squad of its cage's building (engine stand-in for `FUN_140330600` assigning the cage building's `residents` hand); a cage no squad lives at (a fog
+  the resident squad of its cage's building (`FUN_140330600` assigns the building's `residents` hand: the squad whose template the building carries, not a housemate, #4930; `FixtureRegistry.CageMaster`); a cage no squad lives at (a fog
   nest's Prisoner Pole, #2097) leaves owner, master and state as they were ([locks](game/locks.md#cages-and-beds)). **Observed** (probe `obey`, #813 save, Rebirth):
   an obedient slave standing, working or ordered toward its master stays a slave; ordered to a point 330 off, away from its master (2200 off), it is tagged outdoors within 20
   ticks; sneaking, it is tagged once the Sentinel's spot meter fills (about 80 ticks).

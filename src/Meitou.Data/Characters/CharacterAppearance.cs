@@ -431,6 +431,11 @@ public sealed class CharacterAppearance
     public string? BodyMask { get; private set; }
 
     /// <summary>
+    /// Whether a code mod's body stands in for the race's (<see cref="LookExtras.Body"/>): a file it leaves out is none, not the race's default.
+    /// </summary>
+    public bool ModBody { get; private set; }
+
+    /// <summary>
     /// Race <c>part map male</c> / <c>part map female</c>: the image whose colours mark the body regions worn items' <c>hide parts</c> hide
     /// (<see cref="HiddenParts"/>).
     /// </summary>
@@ -987,6 +992,7 @@ public sealed class CharacterAppearance
         BodyNormalStrong = null;
         BodyNormalSkinny = null;
         BodyMask = body.Mask;
+        ModBody = true;
         PartMap = body.PartMap;
     }
 
@@ -1835,6 +1841,7 @@ public sealed class CharacterAppearance
             BodyNormalStrong = BodyNormalStrong,
             BodyNormalSkinny = BodyNormalSkinny,
             BodyMask = BodyMask,
+            ModBody = ModBody,
             PartMap = PartMap,
             Head = Head,
             Hair = Hair,

@@ -128,17 +128,31 @@ public static class Deaths
     /// <summary>
     /// A server operator's removal (RCON <c>remove</c>, docs/dedicated-server.md "RCON"): each character, living or dead, is killed in place and
     /// its body taken out of the world at once with what it carries, as a decayed corpse goes; no removal veto is asked (it is no engine removal).
-    /// Between ticks only. How many were removed.
+    /// Between ticks only, also from a command applied there (RCON <c>rebind</c> and <c>clan add</c>, whose player left starters behind). How many
+    /// were removed.
     /// </summary>
     internal static int Remove(World world, IReadOnlyList<CharacterId> characters)
     {
-        int removed = 0;
-        world.RunOperatorStep(() =>
-        {
-            Kill(world, characters);
+        if (world.ApplyingPausedInputs) return RemoveNow(world, characters);
 
-            // The table takes removals in the commit only, when no phase reads them as alive any more.
-            world.Characters.Phase = TablePhase.Commit;
+        int removed = 0;
+        world.RunOperatorStep(() => removed = RemoveNow(world, characters));
+        return removed;
+    }
+
+    /// <summary>
+    /// <see cref="Remove"/>'s work, inside the inputs phase of a step between ticks.
+    /// </summary>
+    static int RemoveNow(World world, IReadOnlyList<CharacterId> characters)
+    {
+        Kill(world, characters);
+
+        // The table takes removals in the commit only, when no phase reads them as alive any more.
+        var phase = world.Characters.Phase;
+        world.Characters.Phase = TablePhase.Commit;
+        try
+        {
+            int removed = 0;
             foreach (var id in characters)
             {
                 if (!world.Characters.TryResolveNext(id, out _)) continue;
@@ -146,8 +160,13 @@ public static class Deaths
                 RemoveBody(world, id);
                 removed++;
             }
-        });
-        return removed;
+
+            return removed;
+        }
+        finally
+        {
+            world.Characters.Phase = phase;
+        }
     }
 
     /// <summary>

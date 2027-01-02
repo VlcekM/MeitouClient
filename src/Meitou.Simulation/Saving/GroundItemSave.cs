@@ -128,17 +128,18 @@ public static class GroundItemSave
     /// their handles.
     /// </summary>
     public static List<(SaveItem Item, int Camp)> Write(SaveGame game, World world, ItemFactory factory,
-        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses = null) => Write(game, world, factory, poses, []);
+        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses = null) => Write(game, world, factory, poses, new([], []));
 
     /// <summary>
-    /// <see cref="Write(SaveGame, World, ItemFactory, Func{int, ValueTuple{Vector3, Quaternion}?}?)"/>, without the items <paramref name="placed"/>,
-    /// which the places of their houses hold (<see cref="PlacedItemSave.Write"/>).
+    /// <see cref="Write(SaveGame, World, ItemFactory, Func{int, ValueTuple{Vector3, Quaternion}?}?)"/>, without the items of
+    /// <paramref name="goods"/> which the places of their houses hold; its others are written with their house and owner, as in a place
+    /// (<see cref="PlacedItemSave"/>).
     /// </summary>
     internal static List<(SaveItem Item, int Camp)> Write(SaveGame game, World world, ItemFactory factory,
-        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses, HashSet<int> placed)
+        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses, PlacedItemSave.Goods goods)
     {
         var camps = new List<(SaveItem Item, int Camp)>();
-        var byZone = GroupByZone(world.GroundItems.All.Where(g => !placed.Contains(g.Id)));
+        var byZone = GroupByZone(world.GroundItems.All.Where(g => !goods.Placed.Contains(g.Id)));
         foreach (var z in game.Zones.Keys.Where(z => game.Zones[z].ItemList is not null).Concat(byZone.Keys).Distinct().ToList())
         {
             var items = byZone.GetValueOrDefault(z) ?? [];
@@ -149,7 +150,8 @@ public static class GroundItemSave
             foreach (var o in old) listed.TryAdd(o.Record.StringId, o);
 
             bool unchanged = zone is not null && items.Count + kept.Count == old.Count
-                && items.All(i => AsSaved(i, PoseOf(i, poses), listed.GetValueOrDefault(i.Item.Saved?.StringId ?? "")));
+                && items.All(i => AsSaved(i, PoseOf(i, poses), listed.GetValueOrDefault(i.Item.Saved?.StringId ?? ""))
+                    && !(goods.Listed.GetValueOrDefault(i.Id).Owner is not null && Hand.Read(i.Item.Saved!, "ownedby").IsNull));
             if (unchanged) continue;
 
             if (zone is null) game.Zones[z] = zone = new SaveZone(z, new SaveFile());
@@ -158,7 +160,14 @@ public static class GroundItemSave
                 if (items[k].Camp is { } camp && items[k].Item.Saved is null) camps.Add((saved[k].Item, camp));
 
             SaveGroundItems.Write(zone, saved, kept);
-            for (int k = 0; k < items.Count; k++) WriteDeadline(saved[k].Item.Written, items[k].ExpiryUtc);
+            for (int k = 0; k < items.Count; k++)
+            {
+                WriteDeadline(saved[k].Item.Written, items[k].ExpiryUtc);
+                if (!goods.Listed.TryGetValue(items[k].Id, out var good)) continue;
+
+                if (good.Owner is { } owner) PlacedItemSave.NoteOwner(items[k], saved[k].Item, owner);
+                if (saved[k].Item.Written is { } record) good.House.Write(record, "insideBuilding");
+            }
 
             if (zone.File.Records.Count == 0) game.Zones.Remove(z);
         }

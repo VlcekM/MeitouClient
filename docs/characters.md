@@ -101,6 +101,9 @@ have separate parameters. Material runtime facts: [runtime-materials](formats/ru
 **Verified** (`character.hlsl`: diffuse × (1 − `skintone` × body mask red); `human_male`/`human_female_body_mask_HI.dds` red: 1 on skin, 0 on the
 underwear, 0.75 on the feet islands, palms and hand outlines): a dark skin tone darkens the feet less, so they show lighter, with a sharp line at
 the ankle's UV seam. The original shows it too (#1774: a Scorchlander in the harness, the reporter's save); not a Meitou fault.
+A race with no body mask takes its skin tone all over: the character material's `maskMap` is `white.dds` until the race sets one (**Verified**,
+`character.material`; **Observed**: a Greenlander with both masks emptied by a mod; #4929, a hive race of a mod with a skin tone). Its `headMask` is
+too, so a head with no mask glows all over, as below (**Observed** the same way); `Alpha Fish Head`'s black one turns both off.
 **Glowing eyes.** The head mask's green is the eyes' glow: `character.hlsl` ("Glowy eyes") writes G-buffer 1's alpha as 0.5 + green / 2 (0 where green
 is under 1/255), and the lighting (`deferred.hlsl`, `rtt.hlsl`) adds albedo × (alpha − 0.5) × 6.4 after the light, so albedo × 3.2 × green at any
 hour, brightest against a dark night; the inventory icons (`rtticons.hlsl`) have none. Only the Scorchlanders' masks fill green

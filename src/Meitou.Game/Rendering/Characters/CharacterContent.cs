@@ -3146,14 +3146,20 @@ internal sealed class CharacterContent : IDisposable
         string? headMask = Tex(c.Head, "mask map");
         m.Tex[CharacterShaders.SlotDiffuse] = Texture(c.BodyTexture, bodyBorder);
         m.Tex[CharacterShaders.SlotNormal] = Texture(c.BodyNormal, bodyBorder);
-        m.Tex[CharacterShaders.SlotBodyMask] = Texture(c.BodyMask, true);
         m.Tex[CharacterShaders.SlotHeadDiffuse] = Texture(headDiffuse, true);
         m.Tex[CharacterShaders.SlotHeadNormal] = Texture(Tex(c.Head, "normal map"), true);
-        m.Tex[CharacterShaders.SlotHeadMask] = Texture(headMask, true);
         m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(effectiveHair, headTextureField), true);
         m.Tex[CharacterShaders.SlotBeardOverlay] = Texture(Tex(c.Beard, headTextureField), true);
 
         var race = PbrMaterialMode.Resolve(c.Race);
+
+        // A race without a body mask takes its skin tone all over, and a head without one is also lit all over by its green (Verified:
+        // character.material's maskMap and headMask are white.dds until one is set; #4929). One whose masks are a wildcard layout gets none, as white
+        // there would be metal, nor does a code mod's body, whose missing mask means no tone.
+        string? noMask = bodyBorder && !race.Channels.HasWildcard ? "white.dds" : null;
+        m.Tex[CharacterShaders.SlotBodyMask] = Texture(c.BodyMask ?? (c.ModBody ? null : noMask), true);
+        m.Tex[CharacterShaders.SlotHeadMask] = Texture(headMask ?? (c.Head is null ? null : noMask), true);
+
         bool explicitMask = race.ExplicitFcs && race.Channels.HasWildcard;
         var body = CharacterMaps(race, c.BodyTexture, explicitMask ? c.BodyMask : null);
         var head = CharacterMaps(race, headDiffuse, explicitMask ? headMask : null);

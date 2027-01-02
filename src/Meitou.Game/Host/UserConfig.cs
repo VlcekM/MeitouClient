@@ -795,6 +795,17 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public int Monitor { get; set; }
     /// <summary>
+    /// The name of the monitor <see cref="Monitor"/> counted to when it had the value <see cref="MonitorNamed"/>, by which the game finds it again when
+    /// the monitors are listed in another order; null: not known yet (<see cref="Rendering.Display.RememberedMonitor"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? MonitorName { get; set; }
+    /// <summary>
+    /// The value of <see cref="Monitor"/> that <see cref="MonitorName"/> belongs to: another one now was set elsewhere, as the launcher does.
+    /// </summary>
+    [BenchmarkNeutral]
+    public int MonitorNamed { get; set; }
+    /// <summary>
     /// The graphics card the game draws on, by its name (Display settings, read at start-up; <c>--gpu</c> and <c>MEITOU_GPU</c> win); null or one no
     /// longer there is automatic: the best hardware GPU (<see cref="Rendering.Gpu.Core.GpuChoice"/>, docs/renderer-native.md "Which GPU").
     /// </summary>

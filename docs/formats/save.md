@@ -1065,7 +1065,8 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   (`FUN_1405547f0`). An item slot's entry targets its ITEM_PLACEMENT_GROUP, with a state of that type under its own `<n>-zone<X>.<Y>-INGAME`
   id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; the item it holds is an ITEM record named by
   the state's one instance, "1" (no states), which has the item's world position and rotation (X and Z the slot's, **Observed**, 174 items); the ITEM has a loose
-  item's keys, `insideBuilding` the house's handle and `ownedby` the residents' leader. Its height is above the
+  item's keys, `insideBuilding` the house's handle and `ownedby` the residents' leader. An item whose slot has no place in the save (a house a town
+  override furnished anew) is a listed loose item; Meitou writes those two keys there too, so it is still the residents' after a load (#4932). Its height is above the
   [building ground](zones.md#placement-height) (**Verified**, 1.0.65: 1,462 groups the original saved in three towns, one of them over deep water,
   against their layout slots, all within 0.01), and a group made with no parent building adds its zone's ground height to its own
   (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code). Over deep water the original loads its own saved groups lower, by the depth under the

@@ -214,22 +214,17 @@ public static class RowStates
     /// <summary>
     /// 71 isBuildingDamaged (<c>FUN_140598d60</c> → slot 101 <c>FUN_1400f6b70</c>, <b>Verified</b>): a complete building (or a door: <c>DoorStuff</c>
     /// inherits <c>Building</c> with <c>complete</c> set, <c>FUN_14029fb40</c>) whose progress is below its target (docs/game/buildings-production.md
-    /// "Repair"). Meitou: also a destroyed one the player built, whatever its progress: a dissolved clan's ruin keeps its progress
-    /// (<see cref="Factions.ClanDissolution"/>), and with this state false the Build order's list A held and the order ended as it started (#2529).
+    /// "Repair"). Meitou: also a destroyed one, whatever its progress: a dissolved clan's ruin (<see cref="Factions.ClanDissolution"/>) and many a
+    /// town's ruin the player buys are complete with full progress, and with this state false the Build order's list A held and the order ended
+    /// before the builder's touch stood the ruin up (#2529, #4917).
     /// </summary>
     static bool BuildingDamaged(World world, string? site)
     {
         if (site is null) return false;
-        if (world.Buildings.Find(site) is { } building) return building.Complete && (building.Progress < building.Target || Beaten(building));
+        if (world.Buildings.Find(site) is { } building) return building.Complete && (building.Progress < building.Target || building.Destroyed);
 
         return Door(world, site) is { DoorProgress: < 1 };
     }
-
-    /// <summary>
-    /// Whether <paramref name="building"/> is one the player built that lies destroyed (a town's ruin is stood up by the builder's order instead,
-    /// <see cref="Construction.ConstructionSystem"/>'s touch at its start).
-    /// </summary>
-    static bool Beaten(Construction.BuildSite building) => building.Destroyed && building.LevelPlacement is null;
 
     /// <summary>
     /// 93 BUILDING_HAS_POWER (<c>FUN_140596ab0</c>, <b>Verified</b>): false without an object target; a machine's power by its grid

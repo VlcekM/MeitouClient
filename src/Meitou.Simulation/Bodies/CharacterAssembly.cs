@@ -432,6 +432,10 @@ sealed class CharacterAssembly(PopulationData data)
         {
             (cold.Animal, cold.ShownAge, stats.Scale) = (animal, age, age);
             medical.SetAnimalBody(animal.Scale(age), animal.HpMult);
+
+            // Engine: an animal's parts never wear, and nothing takes wear off them again (a bed repairs people), so the wear an older Meitou save
+            // holds for a robot animal is dropped (#4935).
+            foreach (var part in medical.Parts) part.Wear = 0;
         }
         cold.Inventory = inventory ?? data.Items.Build(record, cold.Appearance?.Loadout);
         if (inventory is not null) RepairSavedShackles(cold, inventory);
