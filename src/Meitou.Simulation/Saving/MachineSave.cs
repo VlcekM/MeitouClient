@@ -358,6 +358,7 @@ public static class MachineSave
             state.Strings["meitou bill id " + n] = bill.Id.ToString("N");
             state.Strings["meitou bill name " + n] = bill.Settings.Name;
             state.Ints["meitou bill remaining " + n] = bill.Settings.Remaining;
+            state.Ints["meitou bill amount " + n] = bill.Amount;
             state.Ints["meitou bill target " + n] = bill.Settings.StockTarget ?? -1;
             state.Ints["meitou bill resume " + n] = bill.Settings.ResumeAt ?? -1;
             if (bill.Settings.StockGrade != CraftBillSettings.DefaultStockGrade)
@@ -621,7 +622,11 @@ public static class MachineSave
             StockGrade = grade,
             ExactGrade = exact,
         };
-        return new(id, settings.Normalize(), state.Ints.GetValueOrDefault("meitou bill paused " + index) != 0);
+        return new(id, settings.Normalize(), state.Ints.GetValueOrDefault("meitou bill paused " + index) != 0)
+        {
+            // A bill saved before its amount was takes what it had left, one when finished.
+            Amount = Math.Max(0, state.Ints.GetValueOrDefault("meitou bill amount " + index, Math.Max(1, remaining))),
+        };
     }
 
     /// <summary>

@@ -690,7 +690,10 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   the same mob (28 blows) was in its fight (32) before the first blow landed and never got 147. Meitou: the stagger gives order 147 at the front of the queue (`BodyOrders.Stumble`, `PlayerOrders.GiveFront`, [simulation](../simulation.md#order-queue)); its act-out stands in place while the combat timers hold the character (`StunUntil`, `StaggeredUntil`, the clip, honoured by the movement system); the character's next look ends the running stumble before the order step (`BodyOrders.UpdateEnds`, the tick after the blow for a character whose chooser runs), which cuts the hold and drops the clip (`BodyOrders`, `CombatSystem.EndStumble`) as any earlier end of its task does, and the interrupted order starts again; only a character whose chooser does not run is held for the clip's length; the HUD's goal text is Stumbling meanwhile (`AiSystem.ActivityText`).
 - **Actions mid-fight.** Any order runs during a fight. First aid 25, splint 249, repair 60 and pick lock 76/201 test no threat in their rows
   or task updates, so they run while their character is attacked (after sheathing), but every landed blow cuts them off with a stagger and
-  the order is planned again afterwards (walk, sheathe, act; what the action keeps of its progress is per task, not traced). Meitou: move, follow, First Aid, Splint, Rest, the Medic and
+  the order is planned again afterwards (walk, sheathe, act; what the action keeps of its progress is per task, not traced). A new order stops
+  the fight task before the order step weighs it, which clears the fight flag (CombatClass `+0x130`, `FUN_1406659b0` mode 2), so a fighter told
+  to treat himself has a need; another patient who is still fighting has none (`FUN_140998200`) and the order leaves (**Verified**, decompile;
+  Meitou: `FirstAidSystem.FightsOn`, #4941). Meitou: move, follow, First Aid, Splint, Rest, the Medic and
   Rescue buttons, Pick up, Kidnap, Loot, Stealth KO, Put down, Operate, Prospect, Build, Repair, Dismantle, the bed, lock, shackle, cage, door and force orders, item pick-up,
   containers and Put in cage end the fight (`TaskStart.Start`,
   [simulation](../simulation.md#task-starts)) and act. The Loot order (26, `Task_Loot_Order` update) ends when a

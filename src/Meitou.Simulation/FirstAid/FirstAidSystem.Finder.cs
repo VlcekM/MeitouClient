@@ -399,21 +399,30 @@ public sealed partial class FirstAidSystem
     /// chained slave); a patient of another faction x 0.8 when allied, else x relation / 100, at least 0.05 (the original's further floor of 0.01 for
     /// a player medic needing a current task sits behind that minimum and never applies).
     /// </summary>
-    float Need(World world, int medicSlot, int patientSlot, bool organicKit, bool robotKit)
+    float Need(World world, int medicSlot, int patientSlot, bool organicKit, bool robotKit, bool endsFight = false)
     {
         CharacterCold medic = world.Characters.Cold(medicSlot)!, patient = world.Characters.Cold(patientSlot)!;
 
-        return WeightNeed(world, medicSlot, patientSlot, KitNeed(medic, patientSlot, patient, organicKit, robotKit));
+        return WeightNeed(world, medicSlot, patientSlot, KitNeed(medic, patientSlot, patient, organicKit, robotKit), endsFight: endsFight);
     }
+
+    /// <summary>
+    /// Whether the patient's fight (CombatClass <c>+0x130</c>) keeps it from being treated. A new order ends the medic's own fight before the order is
+    /// weighed: the update stops the running task first (<c>FUN_140511130</c>), and the fight's end clears the flag (<c>FUN_1406659b0</c> mode 2,
+    /// <b>Verified</b>). Meitou weighs the order while that fight still runs, so with <paramref name="endsFight"/> a medic treating itself does not
+    /// count as fighting (#4941).
+    /// </summary>
+    static bool FightsOn(int medicSlot, int patientSlot, CharacterCold patient, bool endsFight) =>
+        patient.InCombat && !(endsFight && medicSlot == patientSlot);
 
     /// <summary>
     /// Applies the combat and faction weights to a kit need. The first two passes already checked the alliance.
     /// </summary>
-    float WeightNeed(World world, int medicSlot, int patientSlot, float need, bool? allied = null)
+    float WeightNeed(World world, int medicSlot, int patientSlot, float need, bool? allied = null, bool endsFight = false)
     {
         var medic = world.Characters.Cold(medicSlot)!;
         var patient = world.Characters.Cold(patientSlot)!;
-        if (patient.InCombat) return 0;
+        if (FightsOn(medicSlot, patientSlot, patient, endsFight)) return 0;
 
         if (medic.Faction != patient.Faction)
         {

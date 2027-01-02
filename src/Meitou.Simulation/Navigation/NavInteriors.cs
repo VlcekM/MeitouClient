@@ -92,7 +92,7 @@ internal static class NavInteriors
                 interiors[k].Doorless, interiors[k].Key ?? $"interior {k}", log, hullDistance, uncarried, interiors[k].DoorSides);
         }
 
-        InteriorSeamWeld.Weld(vertices, polygons, links, exteriorCount, exterior.Vertices.Length);
+        InteriorSeamWeld.Weld(vertices, polygons, links, exteriorCount, exterior.Vertices.Length, lo, hi);
         CarryKeep(new KeptSet(vertices, polygons, neighbours, links, areas, kept, exteriorCount, exterior.FloorRows, uncarried));
 
         var heights = new List<HeightGrid?>();

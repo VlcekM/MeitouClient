@@ -119,7 +119,6 @@ public sealed partial class ProductionSystem
         {
             if (state.Queue.Any(job => job.Bill?.Id == bill.Id)) return;
 
-            state.Repeat = false;
             state.Queue.Add(new CraftJob(recipe) { Bill = bill });
         }
         else
@@ -138,13 +137,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     void AdjustBill(World world, AdjustCraftBill order)
     {
-        if (!order.HasValidDelta || world.Machines.Find(order.Site)?.Craft is not { } state
-            || state.Queue.Find(job => job.Bill?.Id == order.BillId)?.Bill is not { } bill) return;
+        if (!order.HasValidDelta || world.Machines.Find(order.Site) is not { Craft: { } state } m
+            || state.Queue.Find(job => job.Bill?.Id == order.BillId) is not { Bill: { } bill } job) return;
 
-        var settings = bill.Settings;
-        int quantity = AdjustCraftBill.AdjustQuantity(settings.StockTarget ?? settings.Remaining, order.Delta);
-        settings = settings.StockTarget.HasValue ? settings with { StockTarget = quantity } : settings with { Remaining = quantity };
-        EditBill(world, new(order.Site, order.BillId, settings) { Tick = order.Tick });
+        ReplaceBill(world, m, state, job, bill.Adjusted(order.Delta));
     }
 
     /// <summary>
@@ -155,11 +151,27 @@ public sealed partial class ProductionSystem
         if (world.Machines.Find(order.Site) is not { Craft: { } state } m || order.Settings is null
             || state.Queue.Find(job => job.Bill?.Id == order.BillId) is not { Bill: { } bill } job) return;
 
-        var settings = order.Settings.Normalize();
-        if (order.PreserveRemaining) settings = settings with { Remaining = bill.Settings.Remaining };
-        bool keepPause = settings.StockTarget == bill.Settings.StockTarget && settings.ResumeAt == bill.Settings.ResumeAt;
-        job.Bill = bill with { Settings = settings, StockPaused = keepPause && bill.StockPaused };
+        ReplaceBill(world, m, state, job, bill.Edited(order.Settings, order.PreserveRemaining));
+    }
+
+    /// <summary>
+    /// Gives <paramref name="job"/> its changed <paramref name="bill"/>, with its stock counted again and the bench's sections bound to the craft
+    /// that runs now. A finished bill turned from a stock target back to a count starts its next round if the bench repeats.
+    /// </summary>
+    void ReplaceBill(World world, Machine m, CraftState state, CraftJob job, CraftBill bill)
+    {
+        job.Bill = state.Repeat ? bill.NextRound() ?? bill : bill;
         RefreshCraftBills(world);
+        if (state.NextCraft is { } next) Bind(world, m, state, next);
+        world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Sets a bench's repeat flag (<see cref="CraftState.SetRepeat"/>) and binds its sections to the craft that runs now.
+    /// </summary>
+    void SetRepeat(World world, Machine m, CraftState state, bool repeat)
+    {
+        state.SetRepeat(repeat);
         if (state.NextCraft is { } next) Bind(world, m, state, next);
         world.Machines.Touch();
     }
@@ -504,18 +516,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Completes one unit of a bill. A legacy craft leaves the queue and with repeat on goes back to its end.
+    /// Completes one unit of a bill, which with repeat on goes to the end of the queue at its full count once that is made. A legacy craft leaves
+    /// the queue and with repeat on goes back to its end.
     /// </summary>
     void Finish(World world, Machine m, CraftState state, CraftJob job, float skill)
     {
         var made = MakeCraftedItem(world, m, job, skill);
         if (job.Bill is { } bill)
         {
-            if (made is not null && !bill.Settings.StockTarget.HasValue)
-                job.Bill = bill with { Settings = bill.Settings with { Remaining = Math.Max(0, bill.Settings.Remaining - 1) } };
-
             job.Progress = 0;
             job.Critical = 2;
+            if (made is not null && !bill.Settings.StockTarget.HasValue)
+            {
+                job.Bill = bill with { Settings = bill.Settings with { Remaining = Math.Max(0, bill.Settings.Remaining - 1) } };
+                state.RepeatFinished(job);
+            }
         }
         else
         {

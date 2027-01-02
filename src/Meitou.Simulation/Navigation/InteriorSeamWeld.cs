@@ -8,6 +8,7 @@ namespace Meitou.Simulation.Navigation;
 /// a cell and a half apart in plan and several units in height where the cut crosses a slope: on a Watchtower's door stair (18.35
 /// `29-rebirth-INGAME`) the exterior's last stair polygon and the interior's first stood apart as a wedge in the debug view. The original cuts both
 /// with the same exact planes, so its join has no gap. Only the interior's corners move: the exterior's are shared with its tiles and the next zone.
+/// An interior corner on a border line of the zone stays on that line, or the floor beyond the border would no longer meet it.
 /// </summary>
 internal static class InteriorSeamWeld
 {
@@ -23,9 +24,11 @@ internal static class InteriorSeamWeld
 
     /// <summary>
     /// Moves the corners of the interior polygons (from <paramref name="exteriorCount"/> on) on edges linked to an exterior polygon onto that
-    /// polygon's facing edge, where every interior polygon at the corner stays convex.
+    /// polygon's facing edge, where every interior polygon at the corner stays convex. <paramref name="lo"/> and <paramref name="hi"/> are the zone's
+    /// bounds (X, Z).
     /// </summary>
-    public static void Weld(List<Vector3> v, List<int[]> polygons, List<List<int>?> links, int exteriorCount, int exteriorVertices)
+    public static void Weld(List<Vector3> v, List<int[]> polygons, List<List<int>?> links, int exteriorCount, int exteriorVertices, Vector2 lo,
+        Vector2 hi)
     {
         var moves = new Dictionary<int, (Vector3 To, float Distance)>();
         for (int p = exteriorCount; p < polygons.Count; p++)
@@ -34,7 +37,7 @@ internal static class InteriorSeamWeld
 
             for (int i = 0; i + 1 < l.Count; i += 2)
             {
-                if (l[i + 1] < exteriorCount) Propose(v, polygons[p], l[i], polygons[l[i + 1]], exteriorVertices, moves);
+                if (l[i + 1] < exteriorCount) Propose(v, polygons[p], l[i], polygons[l[i + 1]], exteriorVertices, moves, lo, hi);
             }
         }
 
@@ -49,7 +52,8 @@ internal static class InteriorSeamWeld
     /// Proposes, for both corners of edge <paramref name="edge"/> of interior polygon <paramref name="pa"/>, the nearest point on the facing edge of
     /// exterior polygon <paramref name="pb"/> within <see cref="Reach"/> and <see cref="Rise"/>: one of its ends when near, else the point beside it.
     /// </summary>
-    static void Propose(List<Vector3> v, int[] pa, int edge, int[] pb, int exteriorVertices, Dictionary<int, (Vector3 To, float Distance)> moves)
+    static void Propose(List<Vector3> v, int[] pa, int edge, int[] pb, int exteriorVertices, Dictionary<int, (Vector3 To, float Distance)> moves,
+        Vector2 lo, Vector2 hi)
     {
         int ia = pa[edge];
         int ib = pa[(edge + 1) % pa.Length];
@@ -61,21 +65,30 @@ internal static class InteriorSeamWeld
             var b1 = v[pb[(k + 1) % pb.Length]];
             if (!NavGeometry.FacingOverlap(v[ia], v[ib], b0, b1, Reach, out _, out _, out _, out _)) continue;
 
-            Offer(moves, ia, v[ia], Target(v[ia], b0, b1));
-            Offer(moves, ib, v[ib], Target(v[ib], b0, b1));
+            Offer(moves, ia, v[ia], Target(v[ia], b0, b1, lo, hi));
+            Offer(moves, ib, v[ib], Target(v[ib], b0, b1, lo, hi));
         }
     }
 
     /// <summary>
     /// Where corner <paramref name="a"/> goes on the edge from <paramref name="b0"/> to <paramref name="b1"/>: the nearer end when within
-    /// <see cref="Reach"/> in plan, else the nearest point of the edge; null when that is beyond <see cref="Reach"/> or <see cref="Rise"/>.
+    /// <see cref="Reach"/> in plan, else the nearest point of the edge; null when that is beyond <see cref="Reach"/> or <see cref="Rise"/>, or off a
+    /// border line of the zone (<paramref name="lo"/>, <paramref name="hi"/>) the corner lies on.
     /// </summary>
-    static Vector3? Target(Vector3 a, Vector3 b0, Vector3 b1)
+    static Vector3? Target(Vector3 a, Vector3 b0, Vector3 b1, Vector2 lo, Vector2 hi)
     {
         var end = PlanDistance(a, b0) <= PlanDistance(a, b1) ? b0 : b1;
         var to = PlanDistance(a, end) <= Reach ? end : Nearest(a, b0, b1);
+        if (LeavesBorder(a.X, to.X, lo.X, hi.X) || LeavesBorder(a.Z, to.Z, lo.Y, hi.Y)) return null;
+
         return PlanDistance(a, to) <= Reach && MathF.Abs(a.Y - to.Y) <= Rise ? to : null;
     }
+
+    /// <summary>
+    /// Whether a coordinate on one of the zone's two border lines (<paramref name="lo"/>, <paramref name="hi"/>) would move off that line.
+    /// </summary>
+    static bool LeavesBorder(float from, float to, float lo, float hi) =>
+        NavGeometry.OnLine(from, from, lo) && !NavGeometry.OnLine(to, to, lo) || NavGeometry.OnLine(from, from, hi) && !NavGeometry.OnLine(to, to, hi);
 
     /// <summary>
     /// The point of the edge from <paramref name="b0"/> to <paramref name="b1"/> nearest <paramref name="a"/> in plan, at the edge's height there.

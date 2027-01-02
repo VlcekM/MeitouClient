@@ -94,7 +94,8 @@ internal sealed class OverviewCraftQueue
 
         string caption = place is null ? Loc.Tr("Queue") : Loc.Format("{1}: {2}", Loc.Tr("Queue"), place);
         MeitouPanelHelpers.DrawSectionHeader(canvas, caption, new(r.X, r.Y, r.Width, 18f * s), s);
-        var well = new UiRect(r.X, r.Y + 23f * s, r.Width, MathF.Max(40f, r.Height - 23f * s));
+        float repeatH = 26f * s;
+        var well = new UiRect(r.X, r.Y + 23f * s, r.Width, MathF.Max(40f, r.Height - 23f * s - repeatH));
         MeitouPanelHelpers.DrawWarmWell(canvas, well, 4f);
         var inner = new UiRect(well.X + 6f * s, well.Y + 6f * s, well.Width - 20f * s, well.Height - 12f * s);
         var groups = Groups(craft);
@@ -114,6 +115,27 @@ internal sealed class OverviewCraftQueue
         canvas.Renderer.PopClip();
         if (site is not null && craft is not null) DrawLiftedRow(canvas, player, site, craft, groups, inner, top, rowH, s);
         canvas.Scrollbar(scrollId, well, contentHeight, inner.Height, insetRight: 3f, padY: 5f);
+        DrawRepeatRow(canvas, player, site, craft, new(r.X, well.Y + well.Height, r.Width, repeatH), s);
+    }
+
+    /// <summary>
+    /// Draws the bench's Repeat Queue tick box under its queue, clickable over the whole row.
+    /// </summary>
+    static void DrawRepeatRow(KitCanvas canvas, PlayerInterface player, string? site, CraftView? craft, UiRect row, float s)
+    {
+        bool repeat = craft?.Repeat == true;
+        float size = 18f * s;
+        var tick = new UiRect(row.X + 4f * s, row.Y + (row.Height - size) * 0.5f, size, size);
+        if (site is not null && craft is not null)
+        {
+            bool rowClicked = canvas.Input.Interact(KitMotion.Id(0x7493u), row, focusable: true).Clicked;
+            bool ticked = canvas.TickBox(KitMotion.Id(0x7494u), tick, repeat);
+            if (rowClicked || ticked) player.Say(new RepeatCrafts(site, !repeat) { Tick = player.Session.CommandTick });
+        }
+
+        float px = 12.5f * s;
+        canvas.Renderer.DrawText(Loc.Tr("Repeat Queue"), tick.X + size + 8f * s, row.Y + (row.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
+            craft is null ? canvas.Tokens.Greyed : repeat ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
     }
 
     /// <summary>

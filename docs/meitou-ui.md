@@ -145,7 +145,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     name search and each output's inventory icon. Each bill has its own row; adjacent identical plain queue entries (including weapon models) share a
     quantity row (`×N`); separated runs stay separate. Dragging or raising priority moves that run's existing jobs together; `x` removes
     one copy from its end, preserving the front job's progress. Moves and cancellations check the displayed queue revision. The bar shows
-    the first job's progress, and Repeat still requeues each completed job individually. The description includes the output's existing
+    the first job's progress. Under the queue, Repeat Queue requeues each completed job, and each fixed bill once its count is made. The description includes the output's existing
     inventory icon, aspect-fitted with its material and dye through the shared texture cache. Faithful UI keeps individual rows.
   - Faithful map pins use the same five colours as Meitou. Shift-click the map to name and colour a new pin or click a pin to edit it.
   - Tactical pings (`TacticalPingOverlay`): in multiplayer (hidden in singleplayer), holding Alt and left-dragging in the world or on the map opens a 4-way radial ping menu (`Rally`, `Target`, `Defend`, `Need medic`) and broadcasts a world-projected ground ring, beacon, pill badge, off-screen edge chevron, map marker, and notification sound to coalition/faction members. The in-world effects draw under the HUD and windows, the radial menu over them. Styled for both Meitou (`MeitouUiRenderer`) and Faithful (`DebugOverlay`) modes on both Vulkan and Metal (Metal untested).

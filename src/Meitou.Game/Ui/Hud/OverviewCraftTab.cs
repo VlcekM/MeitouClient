@@ -135,7 +135,8 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
-    /// Copies the selected bill and pastes a new bill at a bench that can craft its recipe.
+    /// Copies the selected bill and pastes a new bill at a bench that can craft its recipe. From a bench that repeats its queue it is copied at the
+    /// full count of a round.
     /// </summary>
     void DrawClipboard(KitCanvas canvas, PlayerInterface player, string? site, CraftView? craft, IReadOnlyList<CraftOptionView> options,
         UiRect area, float s)
@@ -147,7 +148,7 @@ internal sealed class OverviewCraftTab
         var bill = craft?.BillAt(index);
         if (canvas.ForgedButton(KitMotion.Id(0x74D0u), copy, Loc.Tr("Copy"), disabled: bill is null, uppercase: false)
             && craft is not null && bill is not null)
-            _clipboard = (craft.Queue[index].Key, bill.Settings);
+            _clipboard = (craft.Queue[index].Key, craft.Repeat ? bill.Settings with { Remaining = bill.Amount } : bill.Settings);
 
         bool canPaste = site is not null && craft is not null && craft.Queue.Count < ProductionSystem.MaxCraftQueue
             && _clipboard is { } copied && options.Any(option => option.Key == copied.Recipe && option.Unlocked);

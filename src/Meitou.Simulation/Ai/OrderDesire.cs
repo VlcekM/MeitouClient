@@ -73,9 +73,9 @@ public static class OrderDesire
             TaskType.OperateAutomaticMachinery => order.Site is { } site && world.SystemOf<Production.ProductionSystem>() is { } production
                 ? production.AutoHaulScore(world, slot, cold, site)
                 : Registered(world, slot, order),
-            TaskType.FirstAidOrder => world.SystemOf<FirstAidSystem>()?.TreatOrderDesire(world, slot, order.Target, robot: false),
-            TaskType.FirstAidRobot => world.SystemOf<FirstAidSystem>()?.TreatOrderDesire(world, slot, order.Target, robot: true),
-            TaskType.SplintOrder => world.SystemOf<FirstAidSystem>()?.SplintOrderDesire(world, slot, order.Target),
+            TaskType.FirstAidOrder => world.SystemOf<FirstAidSystem>()?.TreatOrderDesire(world, slot, order.Target, robot: false, endsFight: true),
+            TaskType.FirstAidRobot => world.SystemOf<FirstAidSystem>()?.TreatOrderDesire(world, slot, order.Target, robot: true, endsFight: true),
+            TaskType.SplintOrder => world.SystemOf<FirstAidSystem>()?.SplintOrderDesire(world, slot, order.Target, endsFight: true),
 
             // A loaded order its job remap turned into a job row (OrderSave) is scored as that row: desire x finder.
             TaskType.JobMedic or TaskType.JobRepairRobot or TaskType.SplintJob
