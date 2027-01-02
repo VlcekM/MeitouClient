@@ -125,7 +125,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             if (p.Regenerate || p.State != PlatoonState.Loaded && !p.Dead) pending.Add(p.TemplateId);
         }
 
-        foreach (var (home, template, key) in population.ResidentPlans(site, homes, world.Seed))
+        foreach (var (home, template, key, host) in population.ResidentPlans(site, homes, world.Seed))
         {
             if (pending.Contains(template.Id) || world.Fixtures.IsDestroyed(home) || data.KeepsResidentsOut(world, site.Index, home.Key)) continue;
             if (admit?.Invoke(template) == false) continue;
@@ -134,7 +134,8 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
 
             // A wiped squad stays in the world until its town unloads, beside the one the vendor respawn made since: the living one comes first.
             var housed = present.FindAll(s => s.TemplateId == template.Id && s.HomeBuilding?.Key == home.Key);
-            var squad = housed.Find(s => !PopulationSystem.AllDead(world, s)) ?? housed.FirstOrDefault();
+            var living = housed.Find(s => !PopulationSystem.AllDead(world, s));
+            var squad = living ?? housed.FirstOrDefault();
             if (squad is not null) present.Remove(squad);
 
             var plan = SquadFactory.Plan(data.Db, template, population.Settings.SquadSizeMultiplier, world.Seed, key, population.States);
@@ -145,10 +146,14 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             if (isTrader && squad is null) continue;
 
             var household = new Household(home, template, plan.Slaves, squad);
+            bool checkHome = living is null;
             foreach (var member in Deficit(world, plan, squad))
             {
                 if (isTrader && vendors.IsVendorPost(world, template.Id, member.RecordId)) continue;
                 if (world.VendorRespawn && vendors.IsServicePost(world, template.Id, member.RecordId)) continue;
+                if (checkHome && population.OtherHousehold(world, site, home, host)) break;
+
+                checkHome = false;
                 yield return new Vacancy(household, member);
             }
         }
