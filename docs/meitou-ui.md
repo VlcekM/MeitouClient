@@ -82,7 +82,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
     modifier, matching the Faithful panel and original Kenshi. Its Current Skill cell shows the effective level truncated (as the stat rows and the
     tooltip's `Total:` do) above a bar of the trained level's fraction, so 23.6 reads 23; the Faithful line keeps the original's `{1,num=fix,p=0}`
-    format, which rounds (`WorldPublish.SkillLine`, #3023). Its shown speed (the Stats & Vitals `Speed` readout and the Advanced stats button) caps
+    format, which rounds (`WorldPublish.SkillLine`, #3023). Sneaking, the cell shows the change from the trained level as the Faithful line does
+    (`2 (-1)`), and every value keeps that line's colour (#4902). Its shown speed (the Stats & Vitals `Speed` readout and the Advanced stats button) caps
     `ExtendedStats.RunSpeed` by the active Walk or Jog movement mode (`SpeedMode.Cap`, `InspectorDock.ShownSpeed`) for player and selected
     characters, while the Faithful `Run speed:` line keeps the original's uncapped top speed `S`.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;
