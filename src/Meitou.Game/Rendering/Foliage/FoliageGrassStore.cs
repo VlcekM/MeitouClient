@@ -114,7 +114,7 @@ sealed class FoliageGrassStore
             if (mode == LightingMode.Full) return GpuProgram!;
             if (_colourPrograms.TryGetValue(mode, out var program)) return program;
 
-            return _colourPrograms[mode] = new ReflectedProgram(_gpu, Frame!, FoliageGrassShaders.GrassVertexGpu(),
+            return _colourPrograms[mode] = new ReflectedProgram(_gpu, Frame!, FoliageGrassShaders.GrassVertexGpu(drawId: _gpu is GpuContext),
                 FoliageGrassShaders.GrassFragmentGpu(mode), "foliage grass gpu" + LeanLighting.Suffix(mode), FoliageShaders.InstanceLocation);
         }
     }
@@ -170,10 +170,11 @@ sealed class FoliageGrassStore
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (!Store.Kernels) return;
+        bool drawId = gpu is GpuContext;
         Frame = new NativeFrame(gpu, extraStorage: 2);
-        GpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(),
+        GpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassVertexGpu(drawId), FoliageGrassShaders.GrassFragmentGpu(),
             "foliage grass gpu", FoliageShaders.InstanceLocation);
-        MotionGpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassMotionVertexGpu(),
+        MotionGpuProgram = new ReflectedProgram(gpu, Frame, FoliageGrassShaders.GrassMotionVertexGpu(drawId),
             FoliageGrassShaders.GrassMotionFragmentGpu(), "foliage grass motion gpu", FoliageShaders.InstanceLocation);
         MeshGpu = ArenaMesh(GpuProgram);
         (MeshGpuDepth, MeshGpuEqual) = (ArenaMesh(GpuProgram), ArenaMesh(GpuProgram));

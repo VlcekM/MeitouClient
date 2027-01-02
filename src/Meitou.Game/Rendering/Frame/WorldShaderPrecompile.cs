@@ -155,9 +155,10 @@ static class WorldShaderPrecompile
 
             if (lighting != LightingMode.Full)
             {
-                // GPU-driven grass uses gl_DrawID (Vulkan multi-draw indirect); Metal uses the instanced CPU-submitted grass shader.
-                if (gpu is GpuContext) native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
-                else native.Add((FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(lighting)));
+                if (FoliageGrassGpu.Supported(gpu))
+                    native.Add((FoliageGrassShaders.GrassVertexGpu(drawId: gpu is GpuContext), FoliageGrassShaders.GrassFragmentGpu(lighting)));
+                else
+                    native.Add((FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(lighting)));
             }
 
             if (world.Foliage.GpuCull)
@@ -165,10 +166,10 @@ static class WorldShaderPrecompile
                 compute.Add(FoliageShaders.CullCompute);
                 compute.Add(FoliageShaders.ScanCompute);
                 compute.Add(FoliageShaders.CompactCompute);
-                if (gpu is GpuContext)
+                if (FoliageGrassGpu.Supported(gpu))
                 {
                     compute.Add(FoliageGrassShaders.CullCompute);
-                    compute.Add(FoliageGrassShaders.OrderCompute);
+                    compute.Add(gpu is GpuContext ? FoliageGrassShaders.OrderCompute : FoliageGrassShaders.OrderComputeMetal);
                 }
             }
 

@@ -1,10 +1,12 @@
 # Metal GPU foliage cull plan
 
-Status: **mesh/rock cull implemented and on by default on Metal (`MetalGpuCull`); `MEITOU_METAL_GPU_CULL=0` or `MEITOU_METAL_CPU_CULL=1`
-keeps the CPU cull, the reference path; grass still on the CPU**. The GPU progress timeouts it caused had one **Verified** cause, fixed: see
-"The timeout" below. **Observed** (the maintainer, hours of play after the fix): stable, so it became the default (2026-11-25); no
-`MTL_DEBUG_LAYER` run yet. Generated rock LODs and rock impostors need the GPU cull, so the CPU-cull path has neither. This is the
-Metal port of the existing Vulkan GPU foliage cull and grass submission. It is the A2 item in
+Status: **mesh/rock cull (`MetalGpuCull`) and GPU grass (`FoliageGrassGpu`) are implemented and on by default on Metal; `MEITOU_METAL_GPU_CULL=0`
+or `MEITOU_METAL_CPU_CULL=1` keeps CPU mesh/rock culling and CPU grass, and `MEITOU_METAL_GPU_GRASS=0` keeps only grass on the CPU reference path**.
+The GPU progress timeouts the mesh cull caused had one **Verified** cause, fixed: see "The timeout" below. **Observed** (the maintainer, hours of
+play after the fix): stable, so mesh cull became the default (2026-11-25). **Verified** (Apple M1 Pro, macOS 27.2.1, `MTL_DEBUG_LAYER=1`): GPU grass
+renders with zero Metal validation errors and matches the CPU grass reference (`mean_d = 0.027/255`, `0.051%` pixels > 8 across a dense Okran's Pride
+hillside with 47,811 blades). Generated rock LODs and rock impostors need the GPU cull, so the CPU-cull path has neither. This is the Metal port of
+the existing Vulkan GPU foliage cull and grass submission. It is the A2 item in
 [metal-performance-memory](metal-performance-memory.md), not a new renderer feature; the visible result must stay
 the same.
 
@@ -24,10 +26,9 @@ Not tried: `MTL_DEBUG_LAYER` over the cull (the layer aborts earlier on other, p
 ## Why
 
 At the save-start view the Metal scene encoder is 6.75-7.77 ms, with **672-673 draws** and **14.7M vertices**.
-The CPU walks the zones, culls every group/instance and emits the draws. The GPU path now runs
-`FoliageGpuCull` (cull, scan, compact) on Metal for the meshes and TERRAIN-mode rocks, then binds a small indirect
-argument buffer; `FoliageGrassGpu` (cull, order) is still Vulkan-only and grass remains on the CPU. Porting the
-mesh path gives Metal:
+The CPU walks the zones, culls every group/instance and emits the draws. The GPU path now runs both
+`FoliageGpuCull` (cull, scan, compact) on Metal for meshes and TERRAIN-mode rocks and `FoliageGrassGpu`
+(cull, order) for grass, then binds compact indirect argument buffers. Porting the foliage paths gives Metal:
 
 - less CPU culling and draw submission;
 - indirect draws whose counts/placement come from the GPU;
@@ -41,9 +42,10 @@ It does **not** replace the scene/object/terrain shader ALU work; both tracks ar
 - `FoliageGpuCull`: instance arena, cull/scan/compact compute kernels, per-view scratch, indirect arguments,
   readbacks for statistics. It now takes `IGpuContext`, binds through argument buffers and works on both backends;
   `MetalFoliageCullTests` compares its rows, offsets and indirect arguments with `FoliageCull` on Metal.
-- `FoliageGrassGpu`: blade arena, slot table, cull/order kernels, indirect draws. It is still `GpuContext` only;
-  `Supported` requires Vulkan push descriptors, `DrawIndirectCount`, `DrawIndirectFirstInstance` and
-  `MultiDrawIndirect`. Metal grass therefore stays on the CPU for now.
+- `FoliageGrassGpu`: blade arena, slot table, cull/order kernels, indirect draws. It now takes `IGpuContext` and
+  `IGpuReadback`, binds compute resources through argument buffers, and runs on both Vulkan and Metal (`Supported`
+  requires Vulkan push descriptors/`DrawIndirectCount`/`DrawIndirectFirstInstance`/`MultiDrawIndirect`/`ShaderDrawParameters`,
+  or on Metal `MEITOU_METAL_GPU_GRASS != 0` together with `MetalGpuCull.Enabled` so `PreFrame` is a separate command buffer).
 - `FoliageRenderer`: has both paths behind `GpuCull`/`GpuGrassActive`; the CPU path is the correctness fallback.
 - `MetalCommandList`: has indexed indirect draws, but no multi-draw and no draw-count buffer. It records a loop over
   slots; unused slots must contain zero index counts. This is the main Metal constraint.
@@ -99,12 +101,31 @@ Verify whether Metal's indirect arguments preserve `baseInstance`. `FoliageGrass
 
 Validate against `--no-foliage` and the CPU path; the picture and draw counts must match.
 
-### 5. Grass — still on the CPU
+### 5. Grass — done
 
-Port `FoliageGrassGpu` after the mesh cull is stable. The grass cull/order kernels already handle density,
-wind, page ordering and LOD; the Metal-specific part is the indirect loop and the blade-offset handling.
-If the Metal indirect loop becomes more expensive than the CPU grass for low blade counts, keep the CPU path
-for that view and select the GPU path by visible blade count.
+`FoliageGrassGpu` now runs on Metal for colour, depth-first (`GrassDepthFirst`) and temporal motion (`DrawGrassMotionGpu`) passes.
+
+- **No `gl_DrawID` (`firstVertex` bit-packing):** Metal has no `gl_DrawID`, while `MTLDrawPrimitivesIndirectArguments.vertexStart` is
+  delivered in `[[vertex_id]]` (**Verified** on Apple M1 Pro, macOS 27.2.1). `FoliageGrassShaders.OrderComputeMetal` packs the 17-bit
+  ordered draw index (`rank`, bits 15..31, up to `131,072` draws) and 11-bit patch row (`mine.w`, bits 4..14, up to `2,048` patches) into
+  `firstVertex`, leaving bits 0..3 for the blade's local vertex id (`0..11`). `GrassVertexGpu(drawId: false)` and
+  `GrassMotionVertexGpu(drawId: false)` unpack `GRASS_ROW` and `GRASS_DRAW` from `gl_VertexIndex` in GLSL 450 (Vulkan keeps its GLSL 460
+  `gl_DrawID` path unchanged). Views exceeding 2,048 patches or 131,072 candidate slots fall back per-view to CPU grass.
+- **Bounded indirect loop and zeroed tail:** `FoliageRenderer.CountMetalCandidateSlots` computes a conservative upper bound over active,
+  live page slots whose padded page box is within reach and intersects the view frustum. `FoliageGrassGpu.RecordCullKernels` zeroes
+  `maxDraws * 16` bytes of the indirect draw buffer ahead of the cull/order kernels so unused tail slots draw zero vertices in
+  `MetalCommandList.DrawIndirectCount`.
+- **Upload ordering:** `FoliageGrassGpu.Initialise` clears `_slots` through `_ctx.Uploads.Begin()` (`batch.Commands`) rather than
+  `PreFrame` so the initial zero-fill always runs ahead of the first frame's `WritePageSlot` uploads on Metal (where upload batches commit
+  before `PreFrame`).
+- **Opt-out and measurements (Apple M1 Pro, macOS 27.2.1):** `MEITOU_METAL_GPU_GRASS=0` (or `MEITOU_METAL_GPU_CULL=0` /
+  `MEITOU_METAL_CPU_CULL=1`) falls back to CPU grass. **Verified** under `MTL_DEBUG_LAYER=1`: Okran's Pride dense meadow (`1280x720`,
+  `--grass-density 2`, 47,811 blades) matches CPU grass (`mean_d = 0.027/255`, `0.051%` pixels > 8) with 0 validation errors, lowering
+  CPU `record` from `16.0 ms` to `14.8 ms` and GPU time from `20.6 ms` to `17.3 ms`; Okran's Pride title scene with MetalFX Balanced
+  (`--sway-step 0.05`) exercises both `GrassDepthFirst` and `DrawGrassMotionGpu` cleanly. Paired Release A/B on the Border Zone title scene
+  (`1920x1080`, MetalFX Balanced, `--grass-density 2`, uncapped, Apple M1 Pro): steady-state CPU `record` drops from `6.6 ms` median
+  (`MEITOU_METAL_GPU_GRASS=0`) to `5.7 ms` median (`MEITOU_METAL_GPU_GRASS=1`, `-0.9 ms`), with GPU-bound throughput at `24–25 fps`
+  (`29.8–31.2 fps` steady-state).
 
 ### 6. Guards, memory and fallback
 

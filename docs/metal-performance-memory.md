@@ -149,18 +149,17 @@ the game's default applies; its fixed Safe, Balanced and High sizes are unchange
 
 ### A2. Port the GPU-side draw path
 
-The mesh/rock cull is ported and on by default on Metal (`MEITOU_METAL_GPU_CULL=0` or `MEITOU_METAL_CPU_CULL=1` keeps the CPU cull; status in
-[metal-gpu-cull-plan](metal-gpu-cull-plan.md)): `FoliageGpuCull` uses `IGpuContext`, `FrameScratch` is
+The mesh/rock cull (`MetalGpuCull`) and GPU grass (`FoliageGrassGpu`) are ported and on by default on Metal (`MEITOU_METAL_GPU_CULL=0` or
+`MEITOU_METAL_CPU_CULL=1` keeps both on the CPU; `MEITOU_METAL_GPU_GRASS=0` keeps only grass on the CPU; details in
+[metal-gpu-cull-plan](metal-gpu-cull-plan.md)): `FoliageGpuCull` and `FoliageGrassGpu` use `IGpuContext`, `FrameScratch` is
 backend-neutral, and `MetalFrame.PreFrame` is a command buffer of its own committed before the frame. The remaining
-A2 work is grass and the other indirect draw producers; the concrete plan is in
-[metal-gpu-cull-plan](metal-gpu-cull-plan.md).
+A2 work is `HizPyramid` and the other indirect draw producers.
 
-- `MetalFoliageCullTests` compares the cull's compacted rows, offsets and indirect arguments with the CPU reference on
-  Metal; the live Metal run now takes the GPU mesh/rock path (grass still CPU).
-- Port `HizPyramid` and `FoliageGrassGpu` next; replace their push-descriptor checks with argument buffers.
+- `MetalFoliageCullTests` and `MetalFoliageGrassGpuTests` compare the GPU mesh/rock cull and GPU grass (`OrderComputeMetal` `firstVertex`
+  bit-packing) with the CPU reference on Metal.
+- Port `HizPyramid` next, replacing its push-descriptor checks with argument buffers.
 - Metal has no draw-count/multi-draw command: record the bounded slots and keep their unused arguments at zero.
-- Verify whether Metal preserves `baseInstance` in indirect arguments before making the grass path depend on it.
-- Keep the CPU cull as the correctness fallback and for stills.
+- Keep the CPU cull and CPU grass paths as the correctness fallback.
 
 ### A3. Reduce the remaining main-thread work
 

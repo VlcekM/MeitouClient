@@ -66,6 +66,11 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     bool _ownsKernels;
 
     /// <summary>
+    /// Diagnostic opt-out for GPU-culled grass on Metal (<c>MEITOU_METAL_GPU_GRASS=0</c> or <c>false</c> falls back to the CPU grass path).
+    /// </summary>
+    static readonly bool MetalEnabled = Environment.GetEnvironmentVariable("MEITOU_METAL_GPU_GRASS") is not ("0" or "false");
+
+    /// <summary>
     /// The pages hidden behind the last frame's surfaces are left out of the main view (docs/render-foliage.md; <c>MEITOU_GRASS_OCCLUSION=0</c>
     /// turns it off, for comparing).
     /// </summary>
@@ -126,21 +131,21 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         }
         else if (Supported(ctx))
         {
-            var vk = (GpuContext)ctx;
+            string orderGlsl = ctx is GpuContext ? FoliageGrassShaders.OrderCompute : FoliageGrassShaders.OrderComputeMetal;
             _cull = ctx.Shaders.Compute(FoliageGrassShaders.CullCompute, "foliage grass cull");
-            _order = ctx.Shaders.Compute(FoliageGrassShaders.OrderCompute, "foliage grass order");
+            _order = ctx.Shaders.Compute(orderGlsl, "foliage grass order");
             _cullPipe = ctx.Pipelines.Get(new ComputePipelineDesc(_cull!.Value, "foliage grass cull"));
             _orderPipe = ctx.Pipelines.Get(new ComputePipelineDesc(_order!.Value, "foliage grass order"));
-            _cullBindings = Bindings(vk, _cull!.Value);
-            _orderBindings = Bindings(vk, _order!.Value);
-            _scratch = new FrameScratch(vk, "foliage grass scratch",
+            _cullBindings = Bindings(ctx, _cull!.Value);
+            _orderBindings = Bindings(ctx, _order!.Value);
+            _scratch = new FrameScratch(ctx, "foliage grass scratch",
                 BufferUse.Storage | BufferUse.Indirect | BufferUse.TransferSrc | BufferUse.TransferDst, 64ul << 20);
             _ownsKernels = true;
         }
 
         // Storage: the traced sun's kernel reads the blades (Gi.TracedGrass).
         // TransferSrc: a store of another size copies them (TakeOver).
-        var arenaUse = BufferUse.Vertex | BufferUse.TransferDst | BufferUse.TransferSrc | (ctx is GpuContext ? BufferUse.Storage : 0);
+        var arenaUse = BufferUse.Vertex | BufferUse.TransferDst | BufferUse.TransferSrc | (ctx is GpuContext || Kernels ? BufferUse.Storage : 0);
         _arena = takeOver && from is not null
             ? new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades", from._arena)
             : new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades");
@@ -151,17 +156,26 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
             _counts = DeviceBuffer.Create(ctx, (ulong)slotCapacity * sizeof(int), tableUse, "foliage grass counts");
             _prefixes = new int[slotCapacity][];
         }
-        _counted = new ReadbackBuffer?[ctx.FramesInFlight];
+        _counted = new IGpuReadback?[ctx.FramesInFlight];
         _countedWritten = new int[ctx.FramesInFlight];
         if (takeOver && from is not null) TakeOver(from);
     }
 
     /// <summary>
-    /// Whether the device can run the GPU grass (push descriptors, indirect draws with a count, first instance and <c>gl_DrawID</c>).
+    /// Whether the device can run the GPU grass (Vulkan push descriptors, indirect draws with a count, first instance and <c>gl_DrawID</c>;
+    /// on Metal, requires <see cref="MetalEnabled"/> and <see cref="MetalGpuCull.Enabled"/> so <c>PreFrame</c> runs in its own command buffer).
     /// </summary>
-    public static bool Supported(IGpuContext ctx) =>
-        ctx is GpuContext vk && vk.Device.HasPushDescriptor && vk.Device.DrawIndirectCount && vk.Device.DrawIndirectFirstInstance
-            && vk.Device.MultiDrawIndirect && vk.Device.ShaderDrawParameters;
+    public static bool Supported(IGpuContext ctx)
+    {
+        if (ctx is GpuContext vk)
+            return vk.Device.HasPushDescriptor && vk.Device.DrawIndirectCount && vk.Device.DrawIndirectFirstInstance
+                && vk.Device.MultiDrawIndirect && vk.Device.ShaderDrawParameters;
+
+#if MEITOU_METAL
+        if (ctx is Rendering.Metal.MetalContext) return MetalEnabled && MetalGpuCull.Enabled;
+#endif
+        return false;
+    }
 
     /// <summary>
     /// Frees the arena, the slot table, the read-backs, and (when still owned) the kernels and per-view memory.
@@ -190,26 +204,24 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     }
 
     /// <summary>
-    /// A kernel's storage-buffer bindings at set 0, sorted; throws when the device has no push descriptors.
+    /// A kernel's storage-buffer bindings at set 0, sorted; on Vulkan, throws when the device has no push descriptors.
     /// </summary>
-    static uint[] Bindings(GpuContext ctx, GpuProgram p)
+    static uint[] Bindings(IGpuContext ctx, GpuProgram p)
     {
-        var backend = ctx.Shaders.Backend(p);
-        if (!backend.PushDescriptors) throw new InvalidOperationException($"{p.Name}: the grass cull pushes its descriptors, the device cannot");
-        return [.. backend.ComputeReflection!.Blocks
+        if (ctx is GpuContext vk && !vk.Shaders.Backend(p).PushDescriptors)
+            throw new InvalidOperationException($"{p.Name}: the grass cull pushes its descriptors, the device cannot");
+
+        return [.. p.ComputeReflection!.Blocks
             .Where(b => b.Kind == Gpu.Shaders.BlockKind.StorageBuffer && b.Set == 0)
             .Select(b => (uint)b.Binding)
             .Order()];
     }
 
     /// <summary>
-    /// The upload commands (Vulkan's pre-frame list; Metal's main list, recorded before the pass).
+    /// The upload and compute commands: <see cref="IGpuFrame.PreFrame"/> when the cull kernels run (committed before the scene pass on both Vulkan
+    /// and Metal), else the main frame list.
     /// </summary>
-    IGpuCommandList UploadCommands => _ctx is GpuContext vk ? vk.Frame.PreFrame : _ctx.Frame.Commands;
-    /// <summary>
-    /// The Vulkan context the cull kernels need (the Metal path never records them).
-    /// </summary>
-    GpuContext Vk => _ctx as GpuContext ?? throw new NotSupportedException("the Metal backend has no GPU grass cull");
+    IGpuCommandList UploadCommands => Kernels ? _ctx.Frame.PreFrame : _ctx.Frame.Commands;
 
     /// <summary>
     /// Orders a pass's work against the next one's (the engine's words; the backend's masks).
@@ -556,12 +568,14 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     }
 
     /// <summary>
-    /// The slot table starts as zeros (every slot has no blades), written once by the first frame that needs it.
+    /// The slot table starts as zeros (every slot has no blades), written once by the first frame that needs it through the upload stream so it
+    /// runs before the first slot writes on backends whose upload batches commit ahead of <see cref="IGpuFrame.PreFrame"/>.
     /// </summary>
     void Initialise()
     {
         if (_initialised) return;
-        var cmd = UploadCommands;
+        using var batch = _ctx.Uploads.Begin();
+        var cmd = batch.Commands;
         cmd.FillBuffer(_slots.Handle, 0, _slots.Size, 0);
         Barrier(cmd, Access.TransferDst, Access.TransferSrc | Access.TransferDst);   // the slots are copied from and into after the fill
         _initialised = true;
@@ -598,7 +612,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <summary>
     /// The counters' read-back per frame slot (<see cref="MaxViews"/> × 16 bytes), made on first use.
     /// </summary>
-    readonly ReadbackBuffer?[] _counted;
+    readonly IGpuReadback?[] _counted;
     /// <summary>
     /// How many views each slot's counters hold.
     /// </summary>
@@ -660,11 +674,25 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <paramref name="reliefSink"/>: maximum world-unit root sink applied to patches while terrain tessellation displacement is active (0: off).
     /// </summary>
     public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
-        float motionScale, in OcclusionView occlusion, float appearFade, float bendMotionReach, float reliefSink)
+        float motionScale, in OcclusionView occlusion, float appearFade, float bendMotionReach, float reliefSink) =>
+        Dispatch(planes, eye, pageSize, prefixIndex, fraction, in tables, motionScale, in occlusion, appearFade, bendMotionReach, reliefSink,
+            int.MaxValue);
+
+    /// <summary>
+    /// <see cref="Dispatch(ReadOnlySpan{Vector4}, Vector2, float, int, float, in GrassTables, float, in OcclusionView, float, float, float)"/> with
+    /// <paramref name="maxDrawsCap"/>: tight upper bound on visible slots used on Metal to bound indirect draw submission and zeroed tail length.
+    /// </summary>
+    public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
+        float motionScale, in OcclusionView occlusion, float appearFade, float bendMotionReach, float reliefSink, int maxDrawsCap)
     {
         int n = SlotHigh;
         if (n == 0 || tables.PatchCount == 0) return default;
+        if (_ctx is not GpuContext && tables.PatchCount > FoliageGrassShaders.MetalMaxPatches) return default;
         if (planes.Length > 8) throw new ArgumentException("at most 8 planes", nameof(planes));
+
+        int maxDraws = _ctx is GpuContext ? n : Math.Min(n, Math.Clamp(maxDrawsCap, 0, FoliageGrassShaders.MetalMaxDraws));
+        if (maxDraws == 0) return default;
+
         Initialise();
         FlushZeroes();
         SelectDensity(prefixIndex, fraction);
@@ -697,8 +725,8 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         b[9] = occlusion.IsEmpty ? new GpuBufferBinding(_slots.Handle, 0, _slots.Size) : occlusion.Buffer;   // the pyramid (a stand-in without one)
         b[10] = boundsBinding;   // each ordered draw's page bounds (x0, yMin, z0, yMax - yMin)
 
-        RecordCullKernels(b, n, counters);
-        return new GrassResult(draws.Buffer, draws.Offset, counters.Buffer, counters.Offset, n, tables.Patches) { Bounds = boundsBinding };
+        RecordCullKernels(b, n, draws, maxDraws, counters);
+        return new GrassResult(draws.Buffer, draws.Offset, counters.Buffer, counters.Offset, maxDraws, tables.Patches) { Bounds = boundsBinding };
     }
 
     /// <summary>
@@ -707,7 +735,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     Transient WriteCullView(ReadOnlySpan<Vector4> planes, Vector2 eye, int n, float pageSize, float motionScale,
         in OcclusionView occlusion)
     {
-        var viewData = Vk.Frame.Constants.Allocate(ViewBytes, Align);
+        var viewData = _ctx.Frame.AllocateConstants(ViewBytes, Align);
         var p = (Vector4*)viewData.Pointer;
         for (int i = 0; i < 8; i++) p[i] = i < planes.Length ? planes[i] : default;
         var rest = (uint*)(viewData.Pointer + 128);
@@ -725,15 +753,18 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
 
     /// <summary>
     /// Records <see cref="Dispatch"/>'s two kernels over <paramref name="n"/> slots with the bindings <paramref name="b"/>, timed, and the copy of
-    /// their counters for a later frame's readback (<see cref="LateDraws"/>).
+    /// their counters for a later frame's readback (<see cref="LateDraws"/>). On Metal, zeroes <paramref name="maxDraws"/> indirect slots ahead of
+    /// the kernels so unused tail slots draw 0 vertices.
     /// </summary>
-    void RecordCullKernels(ReadOnlySpan<GpuBufferBinding> b, int n, (GpuBuffer Buffer, ulong Offset) counters)
+    void RecordCullKernels(ReadOnlySpan<GpuBufferBinding> b, int n, (GpuBuffer Buffer, ulong Offset) draws, int maxDraws,
+        (GpuBuffer Buffer, ulong Offset) counters)
     {
         var cmd = UploadCommands;
         var stamps = (_ctx.Frame.Timestamps.Allocate(), _ctx.Frame.Timestamps.Allocate());
         FrameProfiler.PreStamp(cmd, StageClock.Uploads);
         cmd.BeginLabel("foliage grass");
         cmd.FillBuffer(counters.Buffer, counters.Offset, 16, 0);
+        if (_ctx is not GpuContext && maxDraws > 0) cmd.FillBuffer(draws.Buffer, draws.Offset, (ulong)maxDraws * 16, 0);
         Barrier(cmd, Access.TransferDst, Access.StorageRead | Access.StorageWrite);
         cmd.Timestamp(_ctx.Frame.Timestamps, stamps.Item1, GpuStage.Compute);
         uint groups = (uint)((n + FoliageGrassShaders.Group - 1) / FoliageGrassShaders.Group);
@@ -742,7 +773,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         Run(cmd, _order!.Value, _orderPipe!.Value, _orderBindings, b, groups);
         Barrier(cmd, Access.StorageWrite, Access.IndirectRead | Access.StorageRead | Access.TransferSrc);
         cmd.Timestamp(_ctx.Frame.Timestamps, stamps.Item2, GpuStage.Compute);
-        var ring = _counted[_scratchSlot] ??= ReadbackBuffer.Create(Vk, MaxViews * 16, $"foliage grass counters {_scratchSlot}");
+        var ring = _counted[_scratchSlot] ??= _ctx.CreateReadback(MaxViews * 16, $"foliage grass counters {_scratchSlot}");
         if (_viewIndex < MaxViews)
         {
             if (_viewIndex < _countedWritten[_scratchSlot])
@@ -778,7 +809,12 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <summary>
     /// Copies a result (counters, then every draw slot) into <paramref name="target"/>, after the kernels (the tests read them back).
     /// </summary>
-    public void CopyForReadback(in GrassResult r, ReadbackBuffer target)
+    public void CopyForReadback(in GrassResult r, ReadbackBuffer target) => CopyForReadback(in r, (IGpuReadback)target);
+
+    /// <summary>
+    /// Copies a result (counters, then every draw slot) into <paramref name="target"/>, after the kernels (the tests read them back).
+    /// </summary>
+    public void CopyForReadback(in GrassResult r, IGpuReadback target)
     {
         var cmd = UploadCommands;
         cmd.CopyBuffer(r.Counters, target.Handle, new GpuBufferCopy(r.CountersOffset, 0, 16));
