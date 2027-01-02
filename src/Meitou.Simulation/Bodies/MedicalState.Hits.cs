@@ -194,7 +194,8 @@ public sealed partial class MedicalState
         float stun = p.Stun + ((1 - perm) * hit.Blunt + hit.ExtraStun);
         float blood = Blood - (hit.Cut + hit.Pierce) * c.ImmediateBloodLoss * hit.Scale * race.BleedRate;
         float wear = p.Wear;
-        if (p.IsRobotic(race) && !ctx.ExemptFromWear)
+        // FUN_14064f300 skips the wear when Character vfunc 0x248 (asAnimal) is non-null (Verified): an animal gets none, a robot one included.
+        if (p.IsRobotic(race) && HasStatsObject && !ctx.ExemptFromWear)
             wear += (hit.Cut + hit.Pierce + hit.Blunt) * 0.04f * c.RobotWearRate;
 
         // The next body tick checks destruction without temporary rig HP. Avoid severance and its extra blood loss too.

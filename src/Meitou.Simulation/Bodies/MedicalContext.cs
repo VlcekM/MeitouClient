@@ -77,7 +77,8 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public bool HasStats { get; init; } = true;
 
     /// <summary>
-    /// The owner is exempt from wear and limb loss (the object at character slot <c>+0x248</c>; meaning <b>Unknown</b>).
+    /// The owner's robotic parts get no wear from hits, beside an animal's, which never do (<see cref="MedicalState.HasStatsObject"/>). The game
+    /// sets it for nobody.
     /// </summary>
     public bool ExemptFromWear { get; init; }
 
