@@ -814,9 +814,9 @@ rows had their own names; layout 7 moves `Meitou: Skin scattering` and `Meitou: 
 ### 6. The remaining effects
 
 `VolumetricCloudRenderer` is seam-neutral and runs through `SkyRenderer` on both backends. `ParticleRenderer`
-(weather and map placers) is wired, and the half/quarter-size particle targets are shared by both backends. Metal
-still skips the near-plane close pass because a large dust sprite crossing it produced a black frame and a GPU
-reset. `WorldLamps`,
+(weather and map placers) is wired on both backends, including the shared half/quarter-size particle targets and the
+near-plane close pass (`ParticleRenderer.FilterAndPartitionClose`, fast-math-safe zero-length/`gl_FragCoord.w` guards;
+`MEITOU_METAL_CLOSE_PARTICLES=0` disables it on Metal, see [particle-universe](formats/particle-universe.md)). `WorldLamps`,
 `HoverOutlineRenderer`, `MarkerRenderer` (the movement marker and stealth arrows) and `NavmeshOverlayRenderer` are wired; `InteriorMaskRenderer` is
 wired (section 4b). The faithful sky path the parity shots use already works. Decide the default between the
 faithful and Meitou look.

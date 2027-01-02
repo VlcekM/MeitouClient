@@ -338,7 +338,7 @@ enabled while nothing changes.
 
 ### Known gaps
 
-- Low-resolution particle targets are shared; the Metal near-plane close pass is still skipped.
+- Low-resolution particle targets and the near-plane close pass (`MEITOU_METAL_CLOSE_PARTICLES=0` opt-out) are wired on Metal.
 - No fog-rate (fog shading-rate) target.
 - No HDR/EDR output.
 - Metal GI remains experimental and opt-in; do not make it part of content testability.
