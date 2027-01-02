@@ -17154,6 +17154,27 @@ msgstr "The Hub hat Stufe {1} erreicht."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub erhielt {1} × {2}."
 
+msgid "Admin"
+msgstr "Admin"
+
+msgid "Round {1}"
+msgstr "Runde {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Lade einen Kämpfer in der Nähe zum Sparring im Ring ein."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Stell dich für ein Duell an oder fordere einen NSC heraus."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Melde einen Kämpfer an und bestätige beim Aufruf deine Bereitschaft."
+
+msgid "No entries yet."
+msgstr "Noch keine Einträge."
+
+msgid "Prize"
+msgstr "Preisgeld"
+
 msgid "Arena"
 msgstr "Arena"
 

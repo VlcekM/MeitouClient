@@ -1370,7 +1370,7 @@ sealed partial class PlayerInterface
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
             || FaithfulScreens.IsOpen("file") || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen
             || MultiplayerDialog.Joins?.QueueState is not null || HostMenu.IsOpen || Players.IsOpen || TitlesWindow.IsOpen
-            || HubWindow.IsOpen || Motd.IsOpen || Warning.IsOpen || RulesPrompt.IsOpen);
+            || HubWindow.IsOpen || ArenaWindow.IsOpen || Motd.IsOpen || Warning.IsOpen || RulesPrompt.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1564,7 +1564,7 @@ sealed partial class PlayerInterface
                 or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
-                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen
+                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen or Multiplayer.ArenaWindow.Screen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen
                 or Multiplayer.MultiplayerLayouts.RulesScreen or Building.ShopSignPicker.ScreenId
                 or DevTools.DebugRelationsLayout.Screen

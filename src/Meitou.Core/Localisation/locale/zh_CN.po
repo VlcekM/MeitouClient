@@ -17949,6 +17949,27 @@ msgstr "枢纽城已升至 {1} 级。"
 msgid "The Hub received {1} × {2}."
 msgstr "枢纽城收到 {1} × {2}。"
 
+msgid "Admin"
+msgstr "管理员"
+
+msgid "Round {1}"
+msgstr "第{1}轮"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "邀请附近的战士上擂台切磋。"
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "排队参加决斗，或挑战NPC。"
+
+msgid "Enter with one fighter and check in when called."
+msgstr "派一名战士参赛，点名时确认就绪。"
+
+msgid "No entries yet."
+msgstr "暂无记录。"
+
+msgid "Prize"
+msgstr "奖金"
+
 msgid "Arena"
 msgstr "竞技场"
 

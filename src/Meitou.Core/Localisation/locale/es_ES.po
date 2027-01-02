@@ -17153,6 +17153,27 @@ msgstr "El Nexo ha alcanzado el nivel {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "El Nexo recibió {1} × {2}."
 
+msgid "Admin"
+msgstr "Administrador"
+
+msgid "Round {1}"
+msgstr "Ronda {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Invita a un luchador cercano a entrenar en el cuadrilátero."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Ponte en cola para un duelo o desafía a un PNJ."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Inscribe a un luchador y confirma cuando te llamen."
+
+msgid "No entries yet."
+msgstr "Aún no hay entradas."
+
+msgid "Prize"
+msgstr "Premio"
+
 msgid "Arena"
 msgstr "Arena"
 

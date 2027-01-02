@@ -17153,6 +17153,27 @@ msgstr "Le Hub a atteint le niveau {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Le Hub a reçu {1} × {2}."
 
+msgid "Admin"
+msgstr "Admin"
+
+msgid "Round {1}"
+msgstr "Manche {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Invite un combattant proche à un entraînement dans l’arène."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Rejoins la file pour un duel ou défie un PNJ."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Inscris un combattant et confirme ta présence à l’appel."
+
+msgid "No entries yet."
+msgstr "Aucune entrée pour le moment."
+
+msgid "Prize"
+msgstr "Prix"
+
 msgid "Arena"
 msgstr "Arène"
 

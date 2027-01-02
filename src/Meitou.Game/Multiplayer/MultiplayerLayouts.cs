@@ -159,32 +159,84 @@ static class MultiplayerLayouts
     #region Windows
 
     /// <summary>
-    /// The arena uses one shared modal layout for players and referees.
+    /// Original skins for the tournament notice, facing columns of names, ring controls and referee row.
     /// </summary>
     public static MyGuiLayout Arena()
     {
         var c = new System.Text.StringBuilder();
-        c.Append(Label("Status", 0.035, 0.078, 0.93, 0.045, "Center", wrap: false));
-        c.Append(Label("Rules", 0.035, 0.123, 0.93, 0.045, "Center", wrap: false));
-        c.Append(Label("Match", 0.035, 0.168, 0.93, 0.05, "Center", wrap: false));
-        for (int i = 0; i < 6; i++) c.Append(Button("Page" + i, 0.035 + i * 0.156, 0.23, 0.15, 0.055));
+        c.Append(Widget("Widget", "Kenshi_GenericTextBoxSkin", "Notice", 0.024, 0.078, 0.952, 0.118));
+        c.Append(ArenaInk("Heading", 0.045, 0.084, 0.40, 0.055, "Left VCenter", large: true));
+        c.Append(ArenaInk("Rules", 0.045, 0.139, 0.60, 0.041, "Left VCenter"));
+        c.Append(ArenaInk("Phase", 0.45, 0.084, 0.19, 0.055));
+        c.Append(ArenaInk("Count", 0.65, 0.087, 0.30, 0.045, "Right VCenter"));
+        c.Append(ArenaInk("Purse", 0.65, 0.134, 0.30, 0.045, "Right VCenter"));
+
+        ArenaRows(c);
+        ArenaActions(c);
+        c.Append(Label("Location", 0.03, 0.922, 0.74, 0.052, wrap: false));
+        c.Append(Button("CloseButton", 0.826, 0.922, 0.144, 0.052));
+        return MyGuiReader.ParseLayout(Window(0.76, 0.78, c.ToString()));
+    }
+
+    /// <summary>
+    /// Parchment ink follows the installed skin's palette.
+    /// </summary>
+    static string ArenaInk(string name, double x, double y, double w, double h, string align = "Center", bool large = false) =>
+        Widget("TextBox", "Kenshi_TextboxStandardText", name, x, y, w, h, "TextAlign", align, "TextColour", MyGuiColours.InkText,
+            "FontName", large ? "Kenshi_StandardFont_Large" : "Kenshi_StandardFont");
+
+    /// <summary>
+    /// The roster, bracket and results share a parchment inset. Only paired rows use opposing columns.
+    /// </summary>
+    static void ArenaRows(System.Text.StringBuilder c)
+    {
+        for (int i = 0; i < 6; i++) c.Append(Button("Page" + i, 0.025 + i * 0.107, 0.213, 0.104, 0.056));
+        c.Append(Widget("Widget", "Kenshi_GenericTextBoxSkin", "Sheet", 0.024, 0.277, 0.642, 0.458));
+
         for (int i = 0; i < ArenaWindow.Rows; i++)
-            c.Append(Label("Line" + i, 0.06, 0.298 + i * 0.042, 0.88, 0.041, "Left VCenter", wrap: false));
+        {
+            double y = 0.298 + i * 0.059;
+            c.Append(ArenaInk("Rank" + i, 0.039, y, 0.035, 0.056));
+            c.Append(ArenaInk("Line" + i, 0.081, y, 0.556, 0.056, "Left VCenter"));
+            c.Append(ArenaInk("Left" + i, 0.081, y, 0.23, 0.056, "Left VCenter"));
+            c.Append(ArenaInk("Vs" + i, 0.316, y, 0.056, 0.056));
+            c.Append(ArenaInk("Right" + i, 0.377, y, 0.23, 0.056, "Right VCenter"));
+            c.Append(ArenaInk("Seed" + i, 0.614, y, 0.035, 0.056));
+        }
 
-        c.Append(Button("PreviousPage", 0.035, 0.601, 0.15, 0.05));
-        c.Append(Label("Paging", 0.185, 0.601, 0.1, 0.05, "Center", wrap: false));
-        c.Append(Button("NextPage", 0.285, 0.601, 0.15, 0.05));
-        c.Append(Button("spar", 0.475, 0.601, 0.30, 0.05));
-        c.Append(Button("CloseButton", 0.805, 0.601, 0.16, 0.05));
-        for (int i = 0; i < ArenaWindow.Actions.Length; i++)
-            c.Append(Button(ArenaWindow.Actions[i], 0.035 + i * 0.134, 0.67, 0.128, 0.06));
-        for (int i = 0; i < ArenaWindow.Controls.Length; i++)
-            c.Append(Button(ArenaWindow.Controls[i], 0.035 + i * 0.156, 0.745, 0.15, 0.06));
+        c.Append(ArenaInk("Empty", 0.055, 0.468, 0.58, 0.066));
+        c.Append(Button("PreviousPage", 0.025, 0.749, 0.15, 0.052));
+        c.Append(Label("Paging", 0.18, 0.749, 0.33, 0.052, "Center", wrap: false));
+        c.Append(Button("NextPage", 0.514, 0.749, 0.15, 0.052));
+    }
 
-        c.Append(Label("Syntax", 0.035, 0.818, 0.93, 0.056, "Center", wrap: false));
-        c.Append(Edit("ArenaCommand", 0.035, 0.884, 0.75, 0.07, 128));
-        c.Append(Button("Submit", 0.805, 0.884, 0.16, 0.07));
-        return MyGuiReader.ParseLayout(Window(0.76, 0.83, c.ToString()));
+    /// <summary>
+    /// The scorecard occupies the space used by the casual modes before a fight.
+    /// </summary>
+    static void ArenaActions(System.Text.StringBuilder c)
+    {
+        c.Append(Label("Actions", 0.681, 0.213, 0.289, 0.056, "Center", wrap: false));
+        for (int i = 0; i < 7; i++) c.Append(Button("Play" + i, 0.681, 0.28 + i * 0.075, 0.289, 0.063));
+
+        c.Append(Widget("Widget", "Kenshi_GenericTextBoxSkin", "Scorecard", 0.681, 0.277, 0.289, 0.275));
+        c.Append(ArenaInk("Clock", 0.7, 0.288, 0.25, 0.052, large: true));
+        for (int i = 0; i < 2; i++)
+        {
+            double y = 0.346 + i * 0.092;
+            c.Append(ArenaInk("Fighter" + i, 0.697, y, 0.157, 0.054, "Left VCenter"));
+            c.Append(ArenaInk("Value" + i, 0.855, y, 0.10, 0.054, "Right VCenter"));
+            c.Append(Widget("Widget", "Kenshi_ProgressBarEmptySkin", "Track" + i, 0.697, y + 0.053, 0.257, 0.02));
+            c.Append(Widget("Widget", "Kenshi_ProgressBarFilledSkin", "Hp" + i, 0.697, y + 0.053, 0.257, 0.02));
+        }
+
+        for (int i = 0; i < 3; i++) c.Append(Button("Bout" + i, 0.681, 0.57 + i * 0.08, 0.289, 0.067));
+        c.Append(Label("Rounds", 0.03, 0.829, 0.94, 0.066, "Center", wrap: false));
+        c.Append(Label("Admin", 0.03, 0.817, 0.39, 0.038));
+        for (int i = 0; i < 3; i++) c.Append(Button("Ref" + i, 0.026 + i * 0.131, 0.86, 0.125, 0.056));
+
+        c.Append(Label("Syntax", 0.43, 0.817, 0.53, 0.038, wrap: false));
+        c.Append(Edit("ArenaCommand", 0.43, 0.86, 0.374, 0.056, 128));
+        c.Append(Button("Submit", 0.815, 0.86, 0.155, 0.056));
     }
 
     /// <summary>

@@ -17151,6 +17151,27 @@ msgstr "ハブが段階{1}に到達しました。"
 msgid "The Hub received {1} × {2}."
 msgstr "ハブに{2}を{1}個届けました。"
 
+msgid "Admin"
+msgstr "管理者"
+
+msgid "Round {1}"
+msgstr "第{1}回戦"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "近くの戦士をリングでの練習試合に誘おう。"
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "決闘の順番を待つか、NPCに挑戦しよう。"
+
+msgid "Enter with one fighter and check in when called."
+msgstr "戦士を1人登録し、呼ばれたら準備完了を押そう。"
+
+msgid "No entries yet."
+msgstr "まだ記録がありません。"
+
+msgid "Prize"
+msgstr "賞金"
+
 msgid "Arena"
 msgstr "闘技場"
 

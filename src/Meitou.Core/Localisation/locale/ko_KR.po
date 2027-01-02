@@ -17151,6 +17151,27 @@ msgstr "허브가 {1}단계에 도달했습니다."
 msgid "The Hub received {1} × {2}."
 msgstr "허브에 {2} {1}개를 전달했습니다."
 
+msgid "Admin"
+msgstr "관리자"
+
+msgid "Round {1}"
+msgstr "{1}라운드"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "근처 전사에게 경기장에서 대련을 신청하세요."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "결투 대기열에 참가하거나 NPC에게 도전하세요."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "전사 한 명을 등록하고 호명되면 준비를 누르세요."
+
+msgid "No entries yet."
+msgstr "아직 항목이 없습니다."
+
+msgid "Prize"
+msgstr "상금"
+
 msgid "Arena"
 msgstr "투기장"
 

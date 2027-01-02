@@ -17155,6 +17155,27 @@ msgstr "Хаб досяг рівня {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб отримав {1} × {2}."
 
+msgid "Admin"
+msgstr "Адміністратор"
+
+msgid "Round {1}"
+msgstr "Раунд {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Запросіть бійця поруч на спаринг на рингу."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Станьте в чергу на двобій або киньте виклик НІП."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Зареєструйте одного бійця й підтвердьте готовність після виклику."
+
+msgid "No entries yet."
+msgstr "Записів ще немає."
+
+msgid "Prize"
+msgstr "Приз"
+
 msgid "Arena"
 msgstr "Арена"
 
