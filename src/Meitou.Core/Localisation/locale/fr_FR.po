@@ -18619,3 +18619,9 @@ msgstr "Protéger le butin des labos"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "Attendre le départ des joueurs et restaurer les araignées gardiennes avant de remplir les conteneurs des laboratoires."
+
+msgid "Max KO duration (minutes)"
+msgstr "Durée maximale d'assommement (minutes)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Durée maximale du minuteur d'inconscience en minutes à vitesse 1x (0 : sans limite). Le coma de récupération et la perte de sang s'appliquent toujours."

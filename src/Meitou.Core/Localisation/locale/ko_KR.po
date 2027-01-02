@@ -18611,3 +18611,9 @@ msgstr "연구소 전리품 수호"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "플레이어가 현장을 떠날 때까지 기다렸다가 연구소의 방어 거미를 복원한 뒤 보관함을 다시 채웁니다."
+
+msgid "Max KO duration (minutes)"
+msgstr "최대 기절 시간(분)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "1배속 기준 기절 타이머의 최대 시간(분)(0: 제한 없음). 회복 혼수상태와 출혈 기절은 그대로 적용됩니다."

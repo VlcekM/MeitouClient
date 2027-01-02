@@ -18619,3 +18619,9 @@ msgstr "Laborbeute bewachen"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "Warten, bis alle Spieler den Ort verlassen, und Spinnenwächter im Labor wiederherstellen, bevor Laborbehälter neu gefüllt werden."
+
+msgid "Max KO duration (minutes)"
+msgstr "Maximale K.-o.-Dauer (Minuten)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Maximaler Bewusstlosigkeits-Timer in Minuten bei 1x-Geschwindigkeit (0: unbegrenzt). Erholungskoma und Blutverlust gelten weiterhin."

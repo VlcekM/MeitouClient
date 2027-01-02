@@ -220,7 +220,7 @@ public sealed partial class MedicalState
 
         CheckPart(part, ctx, events, inHitPath: true, LimbCause.Blow);
         CheckBlood(ctx, events);
-        LegCollapse(events, suppressKo: ctx.NoProstheticLegKo && _prostheticLegRemoved);
+        LegCollapse(events, suppressKo: ctx.NoProstheticLegKo && _prostheticLegRemoved, maxKoSeconds: ctx.MaxKoSeconds);
 
         return hit;
     }
@@ -415,11 +415,11 @@ public sealed partial class MedicalState
     /// part since the last update. With <paramref name="suppressKo"/> (Meitou, <see cref="MedicalContext.NoProstheticLegKo"/>), posture 2 is entered
     /// without writing the knock-out timer.
     /// </summary>
-    void LegCollapse(List<MedicalEvent>? events, bool suppressKo = false)
+    void LegCollapse(List<MedicalEvent>? events, bool suppressKo = false, float maxKoSeconds = 0)
     {
         if (Dead || !PostureNormal || !LegsDown) return;
         _posture = PostureState.Other;
-        if (!suppressKo) RestartKo(LegLossKoSeconds, events);
+        if (!suppressKo) RestartKo(CapKoSeconds(LegLossKoSeconds, maxKoSeconds), events);
     }
 
     /// <summary>
@@ -524,7 +524,7 @@ public sealed partial class MedicalState
     /// random roll: <see cref="KoBlood"/> with the caller's <paramref name="factor"/> (<c>FUN_140644980</c>, <b>Verified</b>: the one KO-time
     /// function of leg loss, put-down, stealth and shackles).
     /// </summary>
-    public float PutDownKoSeconds(in MedicalContext ctx, float factor) => KoBlood(ctx, factor);
+    public float PutDownKoSeconds(in MedicalContext ctx, float factor) => CapKoSeconds(KoBlood(ctx, factor), ctx.MaxKoSeconds);
 
     /// <summary>
     /// Knocks the character out for <paramref name="seconds"/> seconds of character time from outside the medical rules (a drug, a scripted event); a

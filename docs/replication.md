@@ -1806,6 +1806,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `bossLeash` (`--boss-leash <metres>`, 0-500, default 500 in Clans, 0 in Co-op) limits [boss and guard pursuit](simulation.md#boss-pursuit-meitou-only).
   The server alone decides pursuit and replicates the resulting movement.
+- `maxKoMinutes` (`--max-ko-minutes <minutes>`, 0-1440, default 15 in Clans, 0 in Co-op) caps the knock-out timer for all characters in minutes at 1x speed (`0`: uncapped); recovery coma and blood-loss KO follow normal healing rules. Server only, not in `WorldRules`.
 - `bossGuards` (`--boss-guards <factor>`, 1-10, default 1) multiplies the guards of a living unique character at home, and
   `bossGuardRespawn` (`--boss-guard-respawn <hours>`, 0-2400, default 0 = never) makes them again once they have been short that long
   ([boss guards](simulation.md#boss-guards-meitou-only)); server only, not in `WorldRules`: clients see the new characters.

@@ -18619,3 +18619,9 @@ msgstr "Proteggi bottino dei laboratori"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "Attendi che i giocatori lascino il sito e ripristina i ragni difensori prima di riempire i contenitori dei laboratori."
+
+msgid "Max KO duration (minutes)"
+msgstr "Durata massima KO (minuti)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Timer massimo di incoscienza in minuti a velocità 1x (0: senza limite). Il coma di recupero e la perdita di sangue restano attivi."

@@ -1724,7 +1724,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             float x = cn.Position.X + side.X, z = cn.Position.Z + side.Y;
             if (world.Walkability.IsWalkable(x, z, cn.Position.Y))
                 bn.Position = new Vector3(x, world.Walkability.GroundHeight(x, z, cn.Position.Y), z);
-            if (!consented && !RegardsBody(world, carrier, body) && !(released && FirstAid.FirstAidSystem.OwnedChained(c, b))) KnockOutHeld(c, b);
+            if (!consented && !RegardsBody(world, carrier, body) && !(released && FirstAid.FirstAidSystem.OwnedChained(c, b)))
+                KnockOutHeld(world, c, b);
         }
     }
 
@@ -1743,14 +1744,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// The put-down KO of a body its carrier does not regard as friendly (nothing for the dead).
     /// </summary>
-    void KnockOutHeld(CharacterCold carrier, CharacterCold body)
+    void KnockOutHeld(World world, CharacterCold carrier, CharacterCold body)
     {
         if (body.Medical is not { Dead: false } medical || body.Race is not { } race) return;
         var ctx = new MedicalContext(Constants, _bodyOptions, race)
         {
             Toughness = body.Stats?.ScaledToughness ?? 0,
             Strength = body.Stats?.Strength ?? 50,
-            HasStats = body.Stats is not null
+            HasStats = body.Stats is not null,
+            MaxKoSeconds = world.MaxKoSeconds,
         };
         medical.KnockOut(medical.PutDownKoSeconds(ctx, MedicalState.PutDownKoFactor(carrier.Stats?[StatsEnumerated.Assassination] ?? 0)));
     }

@@ -18861,3 +18861,9 @@ msgstr "Proteger saque de laboratórios"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "Aguardar os jogadores deixarem o local e restaurar as aranhas defensoras antes de reabastecer os contêineres do laboratório."
+
+msgid "Max KO duration (minutes)"
+msgstr "Duração máxima de nocaute (minutos)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Temporizador máximo de inconsciência em minutos na velocidade 1x (0: sem limite). Coma de recuperação e perda de sangue continuam valendo."

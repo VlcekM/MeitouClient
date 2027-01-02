@@ -334,6 +334,9 @@ so storage cannot discard its membership. No seat selects a departed character.
 A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
 (`OfflineProtection`: nothing reaches, targets or ages it, and it asks for no zones) and is in no snapshot or squad view; it still counts for its
 faction's character cap. For departed characters and those suspended by `freezeOffline`, the knockout timer alone counts down in simulation seconds.
+With `--max-ko-minutes` over 0 (`maxKoMinutes`, `ServerScaling.MaxKoMinutesFor`, default 15 in Clans and 0 in Co-op), every character's knockout timer
+(`MedicalState.KoTimer`) is capped to that many minutes at 1x speed (in combat, stealth/put-down/kidnap/starvation/leg-collapse knockouts, active ticks,
+off-screen recovery and offline countdowns), while recovery coma and blood-loss KO keep normal healing rules.
 The usual medical checks decide whether they can wake when simulation resumes for them.
 A departed character is back at the first check after its squad is attended again. Once active with current local gate codes, a returning player
 character still trapped by a non-allied player's locked house or gated enclosure gets a one-time [unstuck](replication.md#unstuck) to open ground.

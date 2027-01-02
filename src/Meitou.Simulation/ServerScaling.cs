@@ -1379,6 +1379,36 @@ public sealed record ServerScaling
     public float SparringXp { get; init; } = DefaultSparringXp;
 
     /// <summary>
+    /// Default knock-out timer cap in minutes at 1x speed in Clans mode (<see cref="MaxKoMinutes"/>).
+    /// </summary>
+    public const float DefaultMaxKoMinutes = 15;
+
+    /// <summary>
+    /// Highest allowed value for <see cref="MaxKoMinutes"/> (24 hours at 1x speed).
+    /// </summary>
+    public const float MaxKoMinutesLimit = 1440;
+
+    /// <summary>
+    /// Explicit knock-out timer cap in minutes at 1x speed, or null to follow the server mode.
+    /// </summary>
+    internal float? MaxKoMinutesOverride { get; init; }
+
+    /// <summary>
+    /// Maximum knock-out timer in minutes at 1x speed (<c>--max-ko-minutes</c>; default 15 in Clans, 0 in Co-op, 0 disables).
+    /// </summary>
+    public float MaxKoMinutes
+    {
+        get => MaxKoMinutesOverride ?? DefaultMaxKoMinutes;
+        init => MaxKoMinutesOverride = value;
+    }
+
+    /// <summary>
+    /// Knock-out timer cap in minutes at 1x speed for <paramref name="mode"/> (0 by default in Co-op, <see cref="DefaultMaxKoMinutes"/> in Clans).
+    /// </summary>
+    public float MaxKoMinutesFor(Player.PlayerMode mode) =>
+        MaxKoMinutesOverride ?? (mode == Player.PlayerMode.FreeClans ? DefaultMaxKoMinutes : 0);
+
+    /// <summary>
     /// Allows new faction and building names in any script.
     /// </summary>
     public bool AllowNonLatinNames { get; init; }

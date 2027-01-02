@@ -489,6 +489,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             Seed = world.Seed,
             CharacterKey = Rng.Key(world.Characters.IdOf(i)),
             BodyTimeScale = BodyTimeScale,
+            MaxKoSeconds = world.MaxKoSeconds,
             // In a bed (state 1) a character rests: degeneration stops, the bed scales healing, blood and hunger take the resting rates; held
             // (state 2) the organic rate doubles.
             Bed = bed,

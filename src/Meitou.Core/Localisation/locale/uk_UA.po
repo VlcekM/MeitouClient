@@ -18615,3 +18615,9 @@ msgstr "Охорона здобичі в лабораторіях"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "Чекати відходу гравців і відновлювати павуків-захисників лабораторії перед повторним наповненням контейнерів."
+
+msgid "Max KO duration (minutes)"
+msgstr "Макс. тривалість нокауту (хвилини)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Максимальний таймер непритомності у хвилинах на швидкості 1x (0: без обмеження). Відновна кома та крововтрата й надалі діють."

@@ -1064,6 +1064,12 @@ public sealed partial class World : IDisposable
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
 
     /// <summary>
+    /// The server's knock-out timer cap in seconds of medical time (<see cref="ServerScaling.MaxKoMinutesFor"/>, <c>--max-ko-minutes</c>): 0 in
+    /// single player and by default in Co-op (uncapped), 900 s (15 minutes at 1x speed) by default in Clans.
+    /// </summary>
+    public float MaxKoSeconds => (Settings.Server?.MaxKoMinutesFor(Players.Mode) ?? 0) * 60f;
+
+    /// <summary>
     /// What a BF_BED's healing bonus is multiplied by for a <paramref name="bedroll"/> or a raised bed:
     /// <see cref="Bodies.BodyOptions.BedrollHealRate"/> / <see cref="Bodies.BodyOptions.BedHealRate"/> (Advanced settings "Bedroll healing" /
     /// "Bed healing"; 1 by default).

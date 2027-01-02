@@ -18611,3 +18611,9 @@ msgstr "研究所の戦利品を守護"
 
 msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
 msgstr "プレイヤーが現場を離れるのを待ち、研究所の防衛クモを復活させてからコンテナを再補充する。"
+
+msgid "Max KO duration (minutes)"
+msgstr "最大気絶時間（分）"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "等速時の気絶タイマーの上限（分）（0：上限なし）。回復昏睡と失血による気絶は引き続き適用されます。"

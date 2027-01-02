@@ -919,7 +919,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         float roll = CombatRolls.Float(world.Seed, Rng.Key(world.Characters.IdOf(t)), CombatRoll.KnockDown, ((ulong)world.Tick << 32) ^ counter);
         if (roll >= KnockDownChance) return;
 
-        medical.KnockOut(KnockDownSeconds);
+        medical.KnockOut(MedicalState.CapKoSeconds(KnockDownSeconds, world.MaxKoSeconds));
         tc.GettingUpUntil = 0;
         tc.StaggeredUntil = 0;
     }
@@ -1400,6 +1400,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             Seed = world.Seed,
             CharacterKey = Rng.Key(world.Characters.IdOf(slot)),
             NoProstheticLegKo = world.ProstheticLegKoFix,
+            MaxKoSeconds = world.MaxKoSeconds,
             Needs = world.NeedRateFilters.Active ? world : null,
             NeedsOf = world.Characters.IdOf(slot),
         };

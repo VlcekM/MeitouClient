@@ -326,6 +326,7 @@ public sealed partial class PopulationSystem
                     Toughness = cold.Stats?.ScaledToughness ?? 1,
                     Strength = cold.Stats?.Strength ?? 50,
                     Resting = true,
+                    MaxKoSeconds = world.MaxKoSeconds,
                 };
                 medical.Recover(hours, context);
             }
@@ -365,6 +366,7 @@ public sealed partial class PopulationSystem
                     Toughness = m.Stats?.ScaledToughness ?? 1,
                     Strength = m.Stats?.Strength ?? 50,
                     Resting = true,
+                    MaxKoSeconds = world.MaxKoSeconds,
                 };
                 medical.Recover(hours, context);
             }

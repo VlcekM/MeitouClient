@@ -481,7 +481,7 @@ public sealed partial class CarrySystem
         // with code 5, called unconditionally first, Verified), so a missed target that notices the attacker witnesses it.
         Crimes?.SetPending(world, i, Crime.CrimeCode.Assault, target.Faction, targetId, Crime.CrimeSystem.MinTimer);
 
-        if (success) KnockOutTarget(table, t, cold, target);
+        if (success) KnockOutTarget(world, table, t, cold, target);
         else if (!target.Medical!.Incapacitated) Missed(world, i, t, attackerId, targetId);
 
         // The floater over the attacker, shown to anyone (Verified): "*Thunk*" or "Failed!" + " (No XP)".
@@ -492,7 +492,7 @@ public sealed partial class CarrySystem
     /// <summary>
     /// A hit: the target is knocked out for the put-down time its toughness and the attacker's assassination give, and stands still; one in a bed lies on in it.
     /// </summary>
-    void KnockOutTarget(CharacterTable table, int t, CharacterCold cold, CharacterCold target)
+    void KnockOutTarget(World world, CharacterTable table, int t, CharacterCold cold, CharacterCold target)
     {
         if (target.Medical is { } medical && target.Race is { } targetRace)
         {
@@ -501,6 +501,7 @@ public sealed partial class CarrySystem
                 Toughness = target.Stats?.ScaledToughness ?? 0,
                 Strength = target.Stats?.Strength ?? 50,
                 HasStats = target.Stats is not null,
+                MaxKoSeconds = world.MaxKoSeconds,
             };
             float assassination = StatGetter.Get(cold, StatsEnumerated.Assassination, unmodified: false);
             medical.KnockOut(medical.PutDownKoSeconds(ctx, assassination * 0.01f));

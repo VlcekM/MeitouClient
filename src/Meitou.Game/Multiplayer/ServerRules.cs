@@ -397,6 +397,10 @@ static class ServerRules
         Number("--logout-near-enemies", ServerRuleScope.Both, 0, ServerScaling.MaxLogoutNearEnemySeconds, "0", Loc.Mark("Logout near enemies (seconds)"),
             Loc.Mark("How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."))
             with { Category = ServerRuleCategory.Server },
+        Number("--max-ko-minutes", ServerRuleScope.Both, 0, ServerScaling.MaxKoMinutesLimit,
+            ServerScaling.DefaultMaxKoMinutes.ToString(CultureInfo.InvariantCulture), Loc.Mark("Max KO duration (minutes)"),
+            Loc.Mark("Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."))
+            with { CoopDefault = "0", BaseGame = "0", Category = ServerRuleCategory.Combat },
         Switch("--allow-non-latin-names", ServerRuleScope.Clans, Loc.Mark("Allow non-Latin names"),
             Loc.Mark("Allow any script in faction and building names.")) with { Category = ServerRuleCategory.Clans, BaseGame = On },
         Switch("--npc-relations-change", ServerRuleScope.Clans, Loc.Mark("NPC faction relations change"),

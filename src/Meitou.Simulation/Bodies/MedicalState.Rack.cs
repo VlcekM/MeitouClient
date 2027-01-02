@@ -72,6 +72,6 @@ public sealed partial class MedicalState
     {
         p.Flesh -= dt;
         CheckPart(index, ctx, events, inHitPath: false, LimbCause.Rack);
-        LegCollapse(events);
+        LegCollapse(events, maxKoSeconds: ctx.MaxKoSeconds);
     }
 }

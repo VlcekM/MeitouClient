@@ -210,6 +210,11 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float BodyTimeScale { get; init; } = 1;
 
     /// <summary>
+    /// Server cap on the knock-out timer in seconds of medical time (<see cref="World.MaxKoSeconds"/>, <c>--max-ko-minutes</c>); 0: uncapped.
+    /// </summary>
+    public float MaxKoSeconds { get; init; }
+
+    /// <summary>
     /// The world seed and the character's key (<see cref="Rng.Key"/>), for the rolls of hits, severed limbs and KO timers.
     /// </summary>
     public ulong Seed { get; init; }

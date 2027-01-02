@@ -121,7 +121,7 @@ public sealed partial class CarrySystem
             if (victim.Medical is { Incapacitated: false } medical)
             {
                 float assassination = cold.Stats?[StatsEnumerated.Assassination] ?? 0;
-                medical.KnockOut(KidnapKoMin + (KidnapKoMax - KidnapKoMin) * assassination * 0.01f);
+                medical.KnockOut(MedicalState.CapKoSeconds(KidnapKoMin + (KidnapKoMax - KidnapKoMin) * assassination * 0.01f, world.MaxKoSeconds));
                 TaskStart.Stand(table, b);
                 table.Next[b].Velocity = System.Numerics.Vector3.Zero;
                 Train(100);

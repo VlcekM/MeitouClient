@@ -23,6 +23,7 @@ internal static class MedicalBody
             HasStats = cold.Stats is not null,
             Seed = world.Seed,
             CharacterKey = Rng.Key(table.IdOf(slot)),
+            MaxKoSeconds = world.MaxKoSeconds,
         });
     }
 }
